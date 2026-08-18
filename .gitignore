@@ -6,6 +6,9 @@ node_modules/
 .env
 .env.local
 .env.production
+**/.env
+backend/.env
+ai_service/.env
 
 # Python virtual environments
 venv/
