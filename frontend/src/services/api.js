@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -71,6 +71,38 @@ export const chatWithAI = async (message, language) => {
 
 export const enhanceDescription = async (raw_english) => {
   const res = await api.post('/ai/enhance-description', { raw_english });
+  return res.data;
+};
+
+export const translateText = async (text, source_language, target_language = 'en') => {
+  const res = await api.post('/ai/translate', { text, source_language, target_language });
+  return res.data;
+};
+
+export const speechToText = async (formData) => {
+  const res = await api.post('/ai/speech-to-text', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data;
+};
+
+export const textToSpeech = async (text, language) => {
+  const res = await api.post('/ai/text-to-speech', { text, language }, { responseType: 'blob' });
+  return res.data;
+};
+
+export const getSimilarProducts = async (product_text, candidates) => {
+  const res = await api.post('/ai/similar-products', { product_text, candidates });
+  return res.data;
+};
+
+export const semanticSearch = async (query, candidates) => {
+  const res = await api.post('/ai/semantic-search', { query, candidates });
+  return res.data;
+};
+
+export const generateTags = async (title, description, materials) => {
+  const res = await api.post('/ai/generate-tags', { title, description, materials });
   return res.data;
 };
 

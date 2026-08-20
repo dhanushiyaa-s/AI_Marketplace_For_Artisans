@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Loader2, ArrowLeft, Image as ImageIcon } from 'lucide-react';
-import { getCategories, createProduct, enhanceDescription, chatWithAI } from '../services/api';
+import { Sparkles, Loader2, ArrowLeft, Image as ImageIcon, Upload } from 'lucide-react';
+import { getCategories, createProduct, enhanceDescription, translateText } from '../services/api';
 import useAuthStore from '../store/authStore';
 
 const AddProduct = () => {
@@ -10,6 +10,7 @@ const AddProduct = () => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [error, setError] = useState(null);
 
   // Form Fields
@@ -51,6 +52,39 @@ const AddProduct = () => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setImageUploading(true);
+    setError(null);
+    const uploadData = new FormData();
+    uploadData.append('image', file);
+
+    try {
+      const token = localStorage.getItem('token');
+      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+      const uploadRes = await fetch(`${API_BASE}/uploads`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: uploadData
+      });
+      const data = await uploadRes.json();
+      if (data.success) {
+        setFormData(prev => ({ ...prev, imageUrl: data.url }));
+      } else {
+        setError(data.message || "Failed to upload image.");
+      }
+    } catch (err) {
+      console.error(err);
+      setError("Image upload failed. Please try again.");
+    } finally {
+      setImageUploading(false);
+    }
+  };
+
   const handleAiEnhance = async () => {
     if (!rawDescription.trim()) {
       setError("Please describe the product in your native language first.");
@@ -63,21 +97,9 @@ const AddProduct = () => {
       // 1. If language is not English, translate it to English first
       let englishText = rawDescription;
       if (aiLanguage !== 'en') {
-        const translateRes = await fetch('http://localhost:5000/api/ai/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          },
-          body: JSON.stringify({
-            message: `Translate the following text to plain English. Output ONLY the translated text: "${rawDescription}"`,
-            language: aiLanguage
-          })
-        });
-        const translateData = await translateRes.json();
-        if (translateData.reply) {
-          // Clean translation
-          englishText = translateData.reply.replace(/\[Translated.*\]:\s*/i, '');
+        const translateData = await translateText(rawDescription, aiLanguage, 'en');
+        if (translateData.success && translateData.translatedText) {
+          englishText = translateData.translatedText;
         }
       }
 
@@ -89,7 +111,7 @@ const AddProduct = () => {
         setShowPreview(true);
       }
     } catch (err) {
-      setError("AI Service translation failed. Try entering descriptions in English directly.");
+      setError("AI Service translation/enhancement failed. Try entering descriptions in English directly.");
     } finally {
       setAiLoading(false);
     }
@@ -101,25 +123,13 @@ const AddProduct = () => {
       setError("Please describe your product and click 'Enhance with AI' to generate the English description.");
       return;
     }
+    if (!formData.imageUrl) {
+      setError("A product image is required. Upload a photo of your craft before listing.");
+      return;
+    }
 
     setLoading(true);
     setError(null);
-
-    // Pick a fallback image if no URL provided
-    let finalImageUrl = formData.imageUrl.trim();
-    if (!finalImageUrl) {
-      const categoryObj = categories.find(c => c._id === formData.category);
-      const catName = categoryObj ? categoryObj.name.toLowerCase() : 'craft';
-      
-      const categoryImages = {
-        pottery: 'https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?auto=format&fit=crop&q=80&w=600',
-        textiles: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&q=80&w=600',
-        jewellery: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&q=80&w=600',
-        woodcraft: 'https://images.unsplash.com/photo-1533090161767-e6ffed986c88?auto=format&fit=crop&q=80&w=600'
-      };
-      
-      finalImageUrl = categoryImages[catName] || 'https://images.unsplash.com/photo-1590156221122-c241e7f3900c?auto=format&fit=crop&q=80&w=600';
-    }
 
     try {
       const productPayload = {
@@ -133,7 +143,7 @@ const AddProduct = () => {
         craftType: formData.craftType || 'Handicraft',
         materials: formData.materials.split(',').map(m => m.trim()).filter(Boolean),
         stock: Number(formData.stock),
-        images: [finalImageUrl]
+        images: [formData.imageUrl]
       };
 
       const res = await createProduct(productPayload);
@@ -255,20 +265,43 @@ const AddProduct = () => {
             </div>
           </div>
 
+          {/* Real Image Upload */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 flex items-center space-x-2">
               <ImageIcon className="w-4 h-4 text-gray-400" />
-              <span>Product Image URL (Optional)</span>
+              <span>Product Image (Required)</span>
             </label>
-            <input 
-              type="url"
-              name="imageUrl"
-              value={formData.imageUrl}
-              onChange={handleInputChange}
-              placeholder="e.g. https://images.unsplash.com/photo-..."
-              className="w-full mt-1.5 border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-            />
-            <p className="text-xs text-gray-400 mt-1">If left blank, a gorgeous high-quality stock photo representing the category will be automatically assigned.</p>
+            
+            {formData.imageUrl ? (
+              <div className="mt-2 relative w-48 aspect-square rounded-lg overflow-hidden border border-gray-200 shadow-sm">
+                <img src={formData.imageUrl} alt="Uploaded preview" className="w-full h-full object-cover" />
+                <button 
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, imageUrl: '' }))}
+                  className="absolute top-2 right-2 bg-red-600 text-white p-1 rounded-full hover:bg-red-700 transition"
+                  title="Remove Image"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="mt-2 flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-6 cursor-pointer hover:bg-gray-50 transition max-w-md">
+                {imageUploading ? (
+                  <Loader2 className="w-8 h-8 text-primary-600 animate-spin" />
+                ) : (
+                  <Upload className="w-8 h-8 text-gray-400 mb-2" />
+                )}
+                <span className="text-sm font-semibold text-gray-600">Click to upload craft photo</span>
+                <span className="text-xs text-gray-400 mt-0.5">PNG, JPG, JPEG up to 5MB</span>
+                <input 
+                  type="file" 
+                  accept="image/*" 
+                  className="hidden" 
+                  onChange={handleImageUpload} 
+                  disabled={imageUploading} 
+                />
+              </label>
+            )}
           </div>
 
           {/* AI Language Description Tool */}
@@ -351,7 +384,7 @@ const AddProduct = () => {
           {/* Submit */}
           <button
             type="submit"
-            disabled={loading || !enhancedDescription}
+            disabled={loading || !enhancedDescription || !formData.imageUrl}
             className="w-full bg-primary-800 hover:bg-primary-900 text-white py-3.5 rounded-xl font-bold transition shadow-md disabled:opacity-50 flex items-center justify-center space-x-2 text-base"
           >
             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
@@ -363,5 +396,12 @@ const AddProduct = () => {
     </div>
   );
 };
+
+// Add a simple Close icon helper mapping
+const X = ({ className }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={className}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+  </svg>
+);
 
 export default AddProduct;

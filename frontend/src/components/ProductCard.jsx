@@ -1,4 +1,5 @@
 import { ShoppingCart } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 
 const ProductCard = ({ product, onAddToCart }) => {
@@ -12,7 +13,7 @@ const ProductCard = ({ product, onAddToCart }) => {
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition overflow-hidden flex flex-col h-full group">
       {/* Image & Craft tag */}
-      <div className="relative aspect-square w-full bg-gray-50 overflow-hidden">
+      <Link to={`/products/${product._id}`} className="relative aspect-square w-full bg-gray-50 overflow-hidden block">
         <img 
           src={imageUrl} 
           alt={title}
@@ -28,17 +29,23 @@ const ProductCard = ({ product, onAddToCart }) => {
             </span>
           </div>
         )}
-      </div>
+      </Link>
 
       {/* Details */}
       <div className="p-5 flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-1.5 text-xs text-gray-500 font-medium">
-          <span>By {artisanName}</span>
+          <span>
+            {artisan?._id ? (
+              <Link to={`/artisans/${artisan._id}`} className="hover:text-primary-600">By {artisanName}</Link>
+            ) : (
+              `By ${artisanName}`
+            )}
+          </span>
           <span className="text-primary-600 font-semibold">{categoryName}</span>
         </div>
         
-        <h3 className="text-gray-900 font-serif font-bold text-lg mb-1 leading-snug line-clamp-1">
-          {title}
+        <h3 className="text-gray-900 font-serif font-bold text-lg mb-1 leading-snug line-clamp-1 hover:text-primary-700">
+          <Link to={`/products/${product._id}`}>{title}</Link>
         </h3>
         
         {aiTagline && (
@@ -60,7 +67,7 @@ const ProductCard = ({ product, onAddToCart }) => {
           {user?.role !== 'ARTISAN' && stock > 0 && (
             <button
               onClick={() => onAddToCart(product)}
-              className="bg-primary-600 hover:bg-primary-700 text-white p-2.5 rounded-lg flex items-center justify-center transition shadow-xs hover:shadow-sm"
+              className="bg-primary-600 hover:bg-primary-700 text-white p-2.5 rounded-lg flex items-center justify-center transition shadow-xs hover:shadow-sm animate-button-hover"
               title="Add to Cart"
             >
               <ShoppingCart className="w-5 h-5" />

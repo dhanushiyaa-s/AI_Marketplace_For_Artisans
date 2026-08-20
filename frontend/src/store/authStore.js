@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import axios from 'axios';
+import useCartStore from './cartStore';
 
 // Base API URL
-export const API_URL = 'http://localhost:5000/api';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const useAuthStore = create((set) => ({
   user: null,
@@ -22,6 +23,8 @@ const useAuthStore = create((set) => ({
         isAuthenticated: true, 
         isLoading: false 
       });
+      // Sync Cart with backend database
+      useCartStore.getState().syncCart();
       return true;
     } catch (error) {
       set({ 
@@ -43,6 +46,8 @@ const useAuthStore = create((set) => ({
         isAuthenticated: true, 
         isLoading: false 
       });
+      // Sync Cart with backend database
+      useCartStore.getState().syncCart();
       return true;
     } catch (error) {
       set({ 
@@ -72,6 +77,8 @@ const useAuthStore = create((set) => ({
         isAuthenticated: true, 
         isLoading: false 
       });
+      // Sync Cart with backend database
+      useCartStore.getState().syncCart();
     } catch (error) {
       localStorage.removeItem('token');
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
