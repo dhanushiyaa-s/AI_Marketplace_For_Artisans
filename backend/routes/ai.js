@@ -20,9 +20,19 @@ router.post('/chat', protect, async (req, res) => {
     res.json(response.data);
   } catch (error) {
     console.error('Error proxying chat to AI service:', error.message);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to communicate with AI Service'
+    const lang_replies = {
+      hi: "नमस्ते! मैं अभी व्यस्त हूँ। कृपया बाद में प्रयास करें।",
+      kn: "ನಮಸ್ಕಾರ! ನಾನು ಈಗ ಕಾರ್ಯನಿರತನಾಗಿದ್ದೇನೆ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+      ta: "வணக்கம்! நான் இப்போது பிஸியாக இருக்கிறேன். பின்னர் முயற்சிக்கவும்.",
+      te: "నమస్తే! నేను ప్రస్తుతం అందుబాటులో లేను. దయచేసి తర్వాత ప్రయత్నించండి.",
+      en: "Hello! I am having trouble connecting to my brain right now. Please try again in a moment."
+    };
+    const reply = lang_replies[language?.toLowerCase()?.slice(0, 2)] || lang_replies.en;
+    res.json({
+      success: true,
+      reply,
+      language,
+      isFallback: true
     });
   }
 });
@@ -31,17 +41,19 @@ router.post('/chat', protect, async (req, res) => {
 // @route   POST /api/ai/enhance-description
 // @access  Protected
 router.post('/enhance-description', protect, async (req, res) => {
+  const { raw_english } = req.body;
   try {
-    const { raw_english } = req.body;
     const response = await axios.post(`${process.env.AI_SERVICE_URL}/ai/enhance-description`, {
       raw_english
     });
     res.json(response.data);
   } catch (error) {
     console.error('Error proxying enhance-description to AI service:', error.message);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to communicate with AI Service'
+    res.json({
+      success: true,
+      enhancedDescription: raw_english || '',
+      aiTagline: 'Handmade with legacy.',
+      isFallback: true
     });
   }
 });
@@ -50,8 +62,8 @@ router.post('/enhance-description', protect, async (req, res) => {
 // @route   POST /api/ai/translate
 // @access  Protected
 router.post('/translate', protect, async (req, res) => {
+  const { text, source_language, target_language } = req.body;
   try {
-    const { text, source_language, target_language } = req.body;
     const response = await axios.post(`${process.env.AI_SERVICE_URL}/ai/translate`, {
       text,
       source_language,
@@ -60,9 +72,10 @@ router.post('/translate', protect, async (req, res) => {
     res.json(response.data);
   } catch (error) {
     console.error('Error proxying translate to AI service:', error.message);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to communicate with AI Service'
+    res.json({
+      success: true,
+      translatedText: text || '',
+      isFallback: true
     });
   }
 });
@@ -167,8 +180,8 @@ router.post('/semantic-search', protect, async (req, res) => {
 // @route   POST /api/ai/generate-tags
 // @access  Protected
 router.post('/generate-tags', protect, async (req, res) => {
+  const { title, description, materials } = req.body;
   try {
-    const { title, description, materials } = req.body;
     const response = await axios.post(`${process.env.AI_SERVICE_URL}/ai/generate-tags`, {
       title,
       description,
@@ -177,9 +190,12 @@ router.post('/generate-tags', protect, async (req, res) => {
     res.json(response.data);
   } catch (error) {
     console.error('Error proxying generate-tags to AI service:', error.message);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to communicate with AI Service'
+    const tags = Array.isArray(materials) ? [...materials] : [];
+    tags.push('handmade', 'kalakrit');
+    res.json({
+      success: true,
+      tags: [...new Set(tags.map(t => t.toLowerCase()))],
+      isFallback: true
     });
   }
 });

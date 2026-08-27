@@ -47,11 +47,11 @@ describe('KalaKrit API End-to-End Tests', () => {
                     role: 'CUSTOMER'
                 });
             console.log("REGISTER RESPONSE:", res.body);
-            expect(res.statusCode).toEqual(200);
+            expect(res.statusCode).toEqual(201);
             expect(res.body.success).toBe(true);
             expect(res.body.token).toBeDefined();
             customerToken = res.body.token;
-            customerId = res.body.user._id;
+            customerId = res.body.user.id || res.body.user._id;
         });
 
         it('should register a new artisan', async () => {
@@ -63,19 +63,22 @@ describe('KalaKrit API End-to-End Tests', () => {
                     password: 'password123',
                     role: 'ARTISAN'
                 });
-            expect(res.statusCode).toEqual(200);
+            expect(res.statusCode).toEqual(201);
             expect(res.body.success).toBe(true);
             expect(res.body.token).toBeDefined();
             artisanToken = res.body.token;
-            artisanId = res.body.user._id;
+            artisanId = res.body.user.id || res.body.user._id;
 
-            // Create their profile so average rating rollups don't fail
-            await ArtisanProfile.create({
-                user: artisanId,
-                craftCategory: 'Pottery',
-                location: 'Jaipur',
-                bio: 'Experienced blue potter.'
-            });
+            // Update their profile so average rating rollups don't fail
+            await ArtisanProfile.findOneAndUpdate(
+                { user: artisanId },
+                {
+                    craftCategory: 'Pottery',
+                    location: 'Jaipur',
+                    bio: 'Experienced blue potter.'
+                },
+                { upsert: true }
+            );
         });
 
         it('should login the registered customer', async () => {

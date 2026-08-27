@@ -111,7 +111,11 @@ const AddProduct = () => {
         setShowPreview(true);
       }
     } catch (err) {
-      setError("AI Service translation/enhancement failed. Try entering descriptions in English directly.");
+      console.error(err);
+      setEnhancedDescription(rawDescription);
+      setAiTagline("Handmade with legacy.");
+      setShowPreview(true);
+      setError("AI Service is temporarily offline. Your original description has been saved as-is for the listing.");
     } finally {
       setAiLoading(false);
     }

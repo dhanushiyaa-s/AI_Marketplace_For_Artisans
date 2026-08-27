@@ -106,4 +106,9 @@ export const generateTags = async (title, description, materials) => {
   return res.data;
 };
 
+export const createPaymentIntent = async (amount) => {
+  const res = await api.post('/payments/create-payment-intent', { amount });
+  return res.data;
+};
+
 export default api;
