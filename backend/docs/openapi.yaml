@@ -1,0 +1,288 @@
+openapi: 3.0.3
+info:
+  title: KalaKrit Commerce Core API
+  description: >
+    Authoritative REST API specification for KalaKrit: AI-Powered Multilingual Marketplace
+    for Local Indian Artisans. Supports artisan onboarding, transactional inventory deduction,
+    cart management, verified customer reviews, and administrative governance.
+  version: 1.0.0
+  contact:
+    name: KalaKrit Engineering
+    email: engineering@kalakrit.in
+
+servers:
+  - url: http://localhost:5000/api
+    description: Local Development Server
+
+paths:
+  /health:
+    get:
+      summary: Health Check Endpoint
+      description: Returns honest connectivity status of PostgreSQL database and server uptime.
+      responses:
+        '200':
+          description: Service and database fully operational.
+        '503':
+          description: Database unreachable.
+
+  /auth/register/artisan:
+    post:
+      summary: Register Artisan Account
+      description: Creates user with ARTISAN role and initial ArtisanProfile with regional craft title.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName, craftTitle, bio, region, state]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                fullName: { type: string }
+                phone: { type: string }
+                craftTitle: { type: string }
+                bio: { type: string }
+                region: { type: string }
+                state: { type: string }
+                languagesSpoken:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201':
+          description: Artisan successfully registered.
+
+  /auth/register/customer:
+    post:
+      summary: Register Customer Account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                fullName: { type: string }
+      responses:
+        '201':
+          description: Customer successfully registered.
+
+  /auth/login:
+    post:
+      summary: Authenticate User
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Authentication successful with JWT token.
+
+  /categories:
+    get:
+      summary: List Craft Categories
+      responses:
+        '200':
+          description: List of categories with unique slugs and craft lineage.
+
+  /products:
+    get:
+      summary: Query Products Catalog
+      parameters:
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated product list.
+    post:
+      summary: Create New Handcrafted Product
+      security:
+        - BearerAuth: []
+      description: Allowed only for verified ARTISAN users.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, price, stockQuantity, categoryId, materials, originState]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                price: { type: number }
+                stockQuantity: { type: integer }
+                categoryId: { type: string, format: uuid }
+                materials:
+                  type: array
+                  items: { type: string }
+                originState: { type: string }
+                dimensions: { type: string }
+      responses:
+        '201':
+          description: Product published.
+        '403':
+          description: Forbidden for non-artisan roles.
+
+  /products/{id}:
+    get:
+      summary: Get Product Details by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Full product details with artisan profile and images.
+
+  /products/{id}/reviews:
+    get:
+      summary: Get Public Product Reviews
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Approved customer reviews and aggregated average rating.
+    post:
+      summary: Submit Verified Product Review
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating, comment]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, minLength: 3 }
+      responses:
+        '201':
+          description: Review recorded.
+
+  /cart:
+    get:
+      summary: Retrieve Shopping Cart
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User shopping cart with populated items.
+
+  /cart/items:
+    post:
+      summary: Add Item to Cart
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId]
+              properties:
+                productId: { type: string, format: uuid }
+                quantity: { type: integer, default: 1 }
+      responses:
+        '200':
+          description: Item added or incremented.
+
+  /orders:
+    post:
+      summary: Place Order (Transactional Inventory Reservation)
+      security:
+        - BearerAuth: []
+      description: Atomically deducts inventory, calculates 5% GST, and records DEMO_RECORDED payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, shippingAddress]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      quantity: { type: integer }
+                shippingAddress: { type: string }
+      responses:
+        '201':
+          description: Order confirmed.
+        '400':
+          description: Insufficient stock.
+
+  /admin/stats:
+    get:
+      summary: Aggregated Marketplace Metrics
+      security:
+        - BearerAuth: []
+      description: Accessible only by users with ADMIN role. Computes real GMV, orders, and artisan totals.
+      responses:
+        '200':
+          description: Live aggregated platform statistics.
+        '403':
+          description: Forbidden for non-admin tokens.
+
+  /admin/artisans/{id}/verify:
+    patch:
+      summary: Verify Artisan Credentials
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isVerified]
+              properties:
+                isVerified: { type: boolean }
+      responses:
+        '200':
+          description: Artisan certification updated.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

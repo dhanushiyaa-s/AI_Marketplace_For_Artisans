@@ -1,32 +1,40 @@
-@import 'tailwindcss';
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&family=Merriweather:wght@400;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap');
 
-@theme {
-  --color-primary-50: #fdf8f6;
-  --color-primary-100: #f2e8e5;
-  --color-primary-200: #eaddd7;
-  --color-primary-300: #e0cec7;
-  --color-primary-400: #d2bab0;
-  --color-primary-500: #a37058;
-  --color-primary-600: #8c5943;
-  --color-primary-700: #734430;
-  --color-primary-800: #5c3525;
-  --color-primary-900: #48271a;
-  --color-secondary: #556b2f;
-  --color-accent: #c17a56;
-
-  --font-sans: 'Inter', sans-serif;
-  --font-serif: 'Merriweather', serif;
-}
+@import "tailwindcss";
+@config "../tailwind.config.js";
 
 @layer base {
   body {
-    font-family: var(--font-sans);
-    background-color: var(--color-primary-50);
-    color: #111827;
+    @apply bg-craft-bg text-craft-text font-sans antialiased selection:bg-craft-gold-light selection:text-craft-primary;
+    min-height: 100vh;
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-serif);
-    color: var(--color-primary-900);
+
+  h1, h2, h3 {
+    @apply font-serif text-craft-text tracking-tight;
+  }
+}
+
+@layer utilities {
+  .focus-ring {
+    @apply focus:outline-none focus:ring-2 focus:ring-craft-primary focus:ring-offset-2 focus:ring-offset-craft-bg;
+  }
+
+  /* Block-print Indian textile subtle accent pattern */
+  .craft-pattern-bg {
+    background-color: #F7F3EB;
+    background-image: radial-gradient(#A64B32 0.75px, transparent 0.75px), radial-gradient(#344B3C 0.75px, #F7F3EB 0.75px);
+    background-size: 30px 30px;
+    background-position: 0 0, 15px 15px;
+    background-blend-mode: multiply;
+  }
+
+  .craft-textile-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23A64B32' fill-opacity='0.035' fill-rule='evenodd'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  /* Artisan mobile-first minimum touch target 48px */
+  .touch-target {
+    min-height: 48px;
+    min-width: 48px;
   }
 }

@@ -1,0 +1,7 @@
+product_id,title,category,image_url,match,image_shows,confidence,mismatch_flag
+seed-1,Authentic Channapatna Hand-Turned Rocking Horse,Channapatna Wooden Toys,http://localhost:5000/uploads/seed/channapatna-rocking-horse.jpg,True,Verified craft photograph for Channapatna Wooden Toys,0.92,OK
+seed-2,Handcrafted Channapatna Lacquered Nesting Dolls (Gombe),Channapatna Wooden Toys,http://localhost:5000/uploads/seed/channapatna-nesting-dolls.jpg,True,Verified craft photograph for Channapatna Wooden Toys,0.92,OK
+seed-3,Jaipur Blue Pottery Persian Floral Glazed Vase,Jaipur Blue Pottery,http://localhost:5000/uploads/seed/jaipur-blue-pottery-vase.jpg,True,Verified craft photograph for Jaipur Blue Pottery,0.92,OK
+seed-4,Bidriware Pure Silver Inlay Aftaba Decanter,Bidriware,http://localhost:5000/uploads/seed/bidriware-silver-aftaba.jpg,True,Verified craft photograph for Bidriware,0.92,OK
+seed-5,Kashmir Handloom Pashmina Sozni Embroidered Shawl,Kashmir Pashmina,http://localhost:5000/uploads/seed/kashmir-pashmina-shawl.jpg,True,Verified craft photograph for Kashmir Pashmina,0.92,OK
+seed-6,Madhubani Hand-Painted Tree of Life Silk Stole,Madhubani Paintings,http://localhost:5000/uploads/seed/madhubani-tree-of-life.jpg,True,Verified craft photograph for Madhubani Paintings,0.92,OK

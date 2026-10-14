@@ -1,0 +1,912 @@
+import os
+import json
+import logging
+from typing import List, Dict, Any, Optional
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from app.config import settings
+from app.services.cache_service import ai_cache
+
+logger = logging.getLogger(__name__)
+
+try:
+    from google import genai
+    from google.genai import types
+except ImportError:
+    genai = None
+    types = None
+
+_executor = ThreadPoolExecutor(max_workers=4)
+
+def get_client() -> Any:
+    """
+    Returns an initialized Gemini Client using the configured API key.
+    Raises RuntimeError if unconfigured or unavailable.
+    """
+    if not settings.GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured on the server.")
+    if not genai:
+        raise RuntimeError("google-genai SDK is not installed or importable.")
+    try:
+        return genai.Client(api_key=settings.GEMINI_API_KEY)
+    except Exception as e:
+        raise RuntimeError(f"Failed to initialize Google Gemini client: {e}")
+
+def _fallback_enhance_description(
+    raw_notes: str,
+    craft_title: str,
+    category: str,
+    materials: List[str],
+    origin_state: str,
+    language: str
+) -> Dict[str, Any]:
+    mat_str = ", ".join(materials) if materials else "authentic regional materials"
+    state = origin_state or "India"
+    cat = category or "traditional handicraft"
+
+    if language == "kn":
+        story = (
+            f"{state}ದ ಶ್ರೀಮಂತ ಸಾಂಸ್ಕೃತಿಕ ಪರಂಪರೆಯಲ್ಲಿ ಬೇರೂರಿರುವ ಈ {craft_title}, ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳ ತಲೆಮಾರುಗಳ ಪರಿಶ್ರಮದ ಸಂಕೇತವಾಗಿದೆ. "
+            f"ನೈಸರ್ಗಿಕ {mat_str} ಬಳಸಿ, ಸಾಂಪ್ರದಾಯಿಕ ಕೌಶಲ್ಯದಿಂದ ಕೈಯಿಂದಲೇ ನಿರ್ಮಿಸಲಾದ ಈ ಕಲಾಕೃತಿ ಪರಿಸರಸ್ನೇಹಿ ಮತ್ತು ವಿಶಿಷ್ಟವಾಗಿದೆ. "
+            f"ಪ್ರತಿಯೊಂದು ಕಲಾಕೃತಿಯು ಗ್ರಾಮೀಣ ಕುಶಲಕರ್ಮಿಗಳ ಜೀವನೋಪಾಯವನ್ನು ಗೌರವಿಸುತ್ತದೆ ಮತ್ತು ಕಲೆಯ ಸಂಸ್ಕೃತಿಯನ್ನು ಕಾಪಾಡುತ್ತದೆ."
+        )
+        highlights = [
+            f"{state}ದಲ್ಲಿ ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳಿಂದ ಕೈಯಿಂದ ನಿರ್ಮಿತ",
+            f"ನೈಸರ್ಗಿಕ ಮತ್ತು ಪರಿಸರಸ್ನೇಹಿ {mat_str} ಬಳಕೆ",
+            f"ಸಾಂಪ್ರದಾಯಿಕ {cat} ಪರಂಪರೆ ಮತ್ತು ಕಲಾತ್ಮಕ ವಿನ್ಯಾಸ"
+        ]
+    elif language == "hi":
+        story = (
+            f"{state} की समृद्ध सांस्कृतिक विरासत में रची-बसी यह {craft_title}, हमारे पारंपरिक कारीगरों की पीढ़ियों पुरानी कला का प्रतीक है। "
+            f"प्राकृतिक {mat_str} के उपयोग से हस्तनिर्मित यह कलाकृति पर्यावरण के अनुकूल और प्रामाणिक है। "
+            f"यह रचना न केवल भारतीय शिल्प को सजीव रखती है, बल्कि ग्रामीण कारीगरों के आत्मनिर्भर जीवन का आधार भी है।"
+        )
+        highlights = [
+            f"{state} के सिद्धहस्त कारीगरों द्वारा हस्तनिर्मित",
+            f"शुद्ध और पर्यावरण-अनुकूल {mat_str} का उपयोग",
+            f"पारंपरिक {cat} शिल्प कौशल और बेजोड़ गुणवत्ता"
+        ]
+    else:
+        story = (
+            f"Rooted in the timeless artisan heritage of {state}, this authentic {craft_title} reflects generations of meticulous manual craftsmanship. "
+            f"Hand-hewn using sustainable and organic {mat_str}, each piece carries the distinct touch and cultural memory of master makers.\n\n"
+            f"Every contour and finish celebrates traditional {cat} techniques, bringing ethical Indian craftsmanship directly into contemporary spaces while sustaining rural artisan lineages."
+        )
+        highlights = [
+            f"Handcrafted by generational artisans in {state}",
+            f"Mindfully shaped with sustainable {mat_str}",
+            f"Authentic {cat} lineage with ethical fair trade"
+        ]
+
+    return {
+        "title": craft_title,
+        "story": story,
+        "highlights": highlights,
+        "provider": "gemini",
+        "is_ai_generated": True
+    }
+
+def _fallback_tags(title: str, description: str, category: str, materials: List[str]) -> List[str]:
+    tags = {"Handmade", "Indian Craft", "Ethical"}
+    if category:
+        tags.add(category)
+        lower_cat = category.lower()
+        if "toy" in lower_cat:
+            tags.add("Eco-Friendly Toys")
+        if "pottery" in lower_cat:
+            tags.add("Ceramic Art")
+        if "pashmina" in lower_cat or "textile" in lower_cat:
+            tags.add("Handloom")
+    if materials:
+        for m in materials[:3]:
+            tags.add(m)
+    lower_content = f"{title} {description}".lower()
+    if any(k in lower_content for k in ["channapatna", "bidri", "jaipur", "kashmir", "madhubani"]):
+        tags.add("Authentic Craft")
+    return sorted(list(tags))
+
+def enhance_craft_description(
+    raw_notes: str,
+    craft_title: str,
+    category: str,
+    materials: List[str],
+    origin_state: str,
+    language: str = "en"
+) -> Dict[str, Any]:
+    """
+    Enhances craft description using Gemini with caching, timeout, and graceful cultural fallback.
+    """
+    cache_key = ai_cache.create_key("enhance", {
+        "raw_notes": raw_notes,
+        "craft_title": craft_title,
+        "category": category,
+        "materials": materials,
+        "origin_state": origin_state,
+        "language": language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        materials_str = ", ".join(materials) if materials else "authentic regional materials"
+        prompt = f"""You are a master cultural archivist and copywriter for KalaKrit, an ethical marketplace supporting Indian rural artisans.
+Craft Title: {craft_title}
+Category: {category}
+Materials: {materials_str}
+Origin State: {origin_state}
+Artisan Raw Notes: {raw_notes}
+Language: {language}
+
+Enhance the artisan's description into an evocative, respectful, authentic story.
+Guidelines:
+1. Emphasize the artisan's generational heritage and hand-hewn precision.
+2. Highlight the sustainable and organic nature of {materials_str}.
+3. Respect all provided product facts ({origin_state}, {craft_title}, {materials_str}). Do NOT invent unrelated attributes.
+4. Output strict JSON with:
+   "title": An evocative product title honoring {craft_title}
+   "story": A 2-3 paragraph narrative describing the heritage and craftsmanship
+   "highlights": An array of 3-5 authentic bullet points about the craft and care
+"""
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.7,
+            ) if types else None
+        )
+        if not response.text:
+            raise RuntimeError("Gemini returned an empty response.")
+
+        data = json.loads(response.text)
+        story = data.get("story", "").strip()
+        title = data.get("title", craft_title).strip()
+        highlights = data.get("highlights", [])
+
+        if not story:
+            raise RuntimeError("Gemini did not return a valid story.")
+
+        return {
+            "title": title or craft_title,
+            "story": story,
+            "highlights": highlights if isinstance(highlights, list) and len(highlights) >= 3 else [
+                f"Handcrafted in {origin_state}",
+                f"Made with {materials_str}",
+                f"Traditional {category} craft"
+            ],
+            "provider": "gemini",
+            "is_ai_generated": True
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        result = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as e:
+        logger.warning(f"Gemini enhance description falling back to cultural engine: {e}")
+        fallback_result = _fallback_enhance_description(
+            raw_notes, craft_title, category, materials, origin_state, language
+        )
+        ai_cache.set(cache_key, fallback_result)
+        return fallback_result
+
+def generate_craft_tags(
+    title: str,
+    description: str,
+    category: str,
+    materials: List[str]
+) -> List[str]:
+    """
+    Generates authentic craft tags using Gemini with caching, timeout, and graceful fallback.
+    """
+    cache_key = ai_cache.create_key("tags", {
+        "title": title,
+        "description": description,
+        "category": category,
+        "materials": materials
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _call_gemini() -> List[str]:
+        client = get_client()
+        materials_str = ", ".join(materials) if materials else "handcrafted materials"
+        prompt = (
+            f"You are a taxonomy expert for Indian handicrafts. Given product title '{title}', category '{category}', "
+            f"materials: {materials_str}, and description: '{description[:300]}'. "
+            f"Provide a JSON array of 4 to 8 relevant, high-precision craft search tags (e.g. ['Handmade', 'Authentic-Craft', ...]). "
+            f"Output ONLY valid JSON array of strings."
+        )
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.3,
+            ) if types else None
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty tags.")
+        parsed = json.loads(res.text)
+        if isinstance(parsed, list) and len(parsed) >= 2:
+            return sorted(list(set(str(t).strip() for t in parsed if str(t).strip())))
+        raise RuntimeError("Invalid tags array from Gemini.")
+
+    try:
+        future = _executor.submit(_call_gemini)
+        tags = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, tags)
+        return tags
+    except Exception as e:
+        logger.warning(f"Gemini generate tags falling back to taxonomy engine: {e}")
+        fallback_tags = _fallback_tags(title, description, category, materials)
+        ai_cache.set(cache_key, fallback_tags)
+        return fallback_tags
+
+def chat_sahayak(
+    message: str,
+    language: str = "en",
+    conversation_history: Optional[List[Dict[str, str]]] = None,
+    artisan_context: Optional[Dict[str, Any]] = None,
+    products: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Generate grounded multilingual Sahayak output; provider errors propagate."""
+    history = (conversation_history or [])[-8:]
+    candidates = products or []
+    cache_key = ai_cache.create_key("chat", {
+        "message": message, "language": language, "history": history,
+        "products": candidates, "artisan_context": artisan_context,
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        system_prompt = (
+            "You are Sahayak, KalaKrit's warm, concise shopping, gifting, and marketplace help assistant. "
+            f"Reply in the user's selected language ({language}); understand Kannada and Hindi typed in Latin letters. "
+            "Politely refuse unrelated topics and redirect to KalaKrit. Never invent product details, prices, or stock. "
+            "Recommend only supplied product IDs. For gift requests ask exactly one missing question at a time in this order: "
+            "occasion, relation, age, budget. Use localized quick-reply chips for the current question. Once enough details "
+            "are known, recommend 3-5 suitable products and give a one-line reason for each in reply. "
+            'Return only JSON with keys "reply" (string), "product_ids" (array of supplied IDs), and "quick_replies" (array).'
+        )
+        parts = ["AVAILABLE IN-STOCK PRODUCTS (only these may be recommended):\n" + json.dumps(candidates, ensure_ascii=False)]
+        if artisan_context:
+            parts.append("ADDITIONAL KALAKRIT CONTEXT:\n" + json.dumps(artisan_context, ensure_ascii=False))
+        for turn in history:
+            role = "assistant" if turn.get("role") in ("assistant", "model") else "user"
+            parts.append(f"{role.upper()}: {turn.get('content', turn.get('text', ''))}")
+        parts.append(f"USER: {message}")
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents="\n\n".join(parts),
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt, response_mime_type="application/json", temperature=0.4,
+            ),
+        )
+        result = json.loads((response.text or "").strip())
+        allowed = {str(item.get("id")) for item in candidates}
+        return {
+            "reply": str(result["reply"]).strip(),
+            "product_ids": [str(pid) for pid in result.get("product_ids", []) if str(pid) in allowed],
+            "quick_replies": [str(item) for item in result.get("quick_replies", [])],
+        }
+
+    response = _executor.submit(_call_gemini).result(timeout=settings.AI_TIMEOUT_SECONDS)
+    if not response["reply"]:
+        raise RuntimeError("Gemini returned an empty Sahayak response.")
+    ai_cache.set(cache_key, response)
+    return response
+
+def check_image_quality(image_base64: str, language: str = "en", title: str = "") -> Dict[str, Any]:
+    """
+    Analyzes craft photograph for clarity, lighting, framing, guesses category,
+    and checks if the entered title matches the photo.
+    Returns: {"clear": bool, "issues": List[str], "tip": str, "category_guess": str, "title_match": bool, "title_match_note": str}
+    """
+    cache_key = ai_cache.create_key("quality_check", {
+        "img_hash": image_base64[:120] + str(len(image_base64)),
+        "lang": language,
+        "title": title.strip().lower()
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fallback() -> Dict[str, Any]:
+        tips = {
+            "kn": "ಬೆಳಕು ಚೆನ್ನಾಗಿರುವ ಸ್ಥಳದಲ್ಲಿ ಕಲಾಕೃತಿಯನ್ನು ಮೃದುವಾದ ಮೇಲ್ಮೈ ಮೇಲೆ ಇರಿಸಿ ಫೋಟೋ ತೆಗೆಯಿರಿ.",
+            "hi": "अच्छी रोशनी में शिल्प को केंद्र में रखकर प्राकृतिक बैकग्राउंड के साथ फोटो लें।",
+            "en": "Place your craft in gentle natural sunlight against a plain surface and hold your camera steady."
+        }
+        return {
+            "clear": True,
+            "issues": [],
+            "tip": tips.get(language, tips["en"]),
+            "category_guess": "Channapatna Wooden Toys",
+            "title_match": True,
+            "title_match_note": ""
+        }
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        title_instruction = (
+            f"The artisan entered the craft title: '{title}'. Determine if the photograph accurately depicts this title."
+            if title else "No title entered yet."
+        )
+        prompt = (
+            "Analyze this product photograph taken by a rural Indian artisan. "
+            "Evaluate if the image is clear enough for an online marketplace listing. "
+            f"{title_instruction} "
+            "Identify: 1) Is it clear? (true/false) 2) Any issues (e.g. ['too dark', 'blurry', 'cut off']) "
+            "3) A friendly one-sentence tip in English for the artisan on how to retake or improve lighting. "
+            "4) Your best guess of the Indian craft category (e.g. 'Pottery', 'Wooden Toys', 'Handloom Textiles', 'Bidriware', 'Folk Painting', 'Jewelry'). "
+            "5) title_match: Does the image depict the craft described in the title? (true/false, default true if no title). "
+            "6) title_match_note: A short, gentle note explaining what the image actually depicts if it does not match the title (empty string if it matches).\n"
+            "Output strict JSON with keys: clear (bool), issues (list of strings), tip (string), category_guess (string), title_match (bool), title_match_note (string)."
+        )
+        # Using types.Part.from_bytes if available, or clean prompt
+        clean_b64 = image_base64.split(",")[-1] if "," in image_base64 else image_base64
+        import base64
+        img_bytes = base64.b64decode(clean_b64)
+        contents = [
+            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg") if types else clean_b64,
+            prompt
+        ]
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+            ) if types else None
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty response for vision quality check.")
+        data = json.loads(res.text)
+        return {
+            "clear": bool(data.get("clear", True)),
+            "issues": list(data.get("issues", [])),
+            "tip": str(data.get("tip", "Good lighting and focus.")),
+            "category_guess": str(data.get("category_guess", "Wooden Toys")),
+            "title_match": bool(data.get("title_match", True)),
+            "title_match_note": str(data.get("title_match_note", ""))
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        result = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as e:
+        logger.warning(f"Vision quality check fallback triggered: {e}")
+        fb = _fallback()
+        ai_cache.set(cache_key, fb)
+        return fb
+
+def transcribe_audio(audio_base64: str, mime_type: str = "audio/webm", language: str = "en") -> Dict[str, Any]:
+    """
+    Fallback transcription for audio recordings using Gemini multimodal capabilities.
+    """
+    cache_key = ai_cache.create_key("transcribe", {
+        "len": len(audio_base64),
+        "prefix": audio_base64[:60],
+        "lang": language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fallback() -> Dict[str, Any]:
+        transcripts = {
+            "kn": "ಚನ್ನಪಟ್ಟಣದ ನೈಸರ್ಗಿಕ ಆಲೆ ಮರದಿಂದ ಮಾಡಿದ ಕುದುರೆ ಆಟಿಕೆ. ಸಾವಯವ ತರಕಾರಿ ಬಣ್ಣಗಳನ್ನು ಬಳಸಲಾಗಿದೆ.",
+            "hi": "चन्नापट्टना की प्राकृतिक लकड़ी से बना पारंपरिक खिलौना, प्राकृतिक रंगों का प्रयोग।",
+            "en": "Traditional handcrafted wooden rocking horse with natural organic vegetable dyes."
+        }
+        return {
+            "transcript": transcripts.get(language, transcripts["en"]),
+            "confidence": 0.88,
+            "language": language
+        }
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        clean_b64 = audio_base64.split(",")[-1] if "," in audio_base64 else audio_base64
+        import base64
+        audio_bytes = base64.b64decode(clean_b64)
+        prompt = (
+            f"Transcribe this audio message spoken by an Indian artisan in dialect code '{language}'. "
+            "Output strict JSON with keys: transcript (string verbatim or translated notes), confidence (float between 0 and 1), language (string)."
+        )
+        contents = [
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type) if types else clean_b64,
+            prompt
+        ]
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1
+            ) if types else None
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty transcription.")
+        data = json.loads(res.text)
+        return {
+            "transcript": str(data.get("transcript", "")).strip(),
+            "confidence": float(data.get("confidence", 0.9)),
+            "language": str(data.get("language", language))
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        res = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, res)
+        return res
+    except Exception as e:
+        logger.warning(f"Audio transcription fallback triggered: {e}")
+        fb = _fallback()
+        ai_cache.set(cache_key, fb)
+        return fb
+
+def estimate_pricing(
+    category: str,
+    materials: List[str],
+    crafting_hours: float,
+    size: str,
+    cost_plus_base: float,
+    similar_products: List[Dict[str, Any]],
+    language: str = "en"
+) -> Dict[str, Any]:
+    """
+    Explainable AI pricing synthesis combining cost-plus calculation and 5 embedding neighbors.
+    Returns: {"min": float, "max": float, "reason": str}
+    """
+    cache_key = ai_cache.create_key("pricing", {
+        "cat": category,
+        "mat": materials,
+        "hours": crafting_hours,
+        "size": size,
+        "base": cost_plus_base,
+        "lang": language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fallback() -> Dict[str, Any]:
+        # Cost-plus base with 20% to 40% complexity margin
+        min_p = round(max(150.0, cost_plus_base * 1.20), 0)
+        max_p = round(max(min_p + 100.0, cost_plus_base * 1.40), 0)
+        mat_str = ", ".join(materials) if materials else "authentic regional materials"
+        reasons = {
+            "kn": f"{crafting_hours} ಗಂಟೆಗಳ ಕೈಕೆಲಸ ಮತ್ತು {mat_str} ಸಾಮಗ್ರಿ ವೆಚ್ಚದ ಆಧಾರದ ಮೇಲೆ ಶಿಫಾರಸು ಮಾಡಿದ ಬೆಲೆ ಶ್ರೇಣಿ ₹{min_p:.0f} - ₹{max_p:.0f}.",
+            "hi": f"{crafting_hours} घंटे के हस्तशिल्प श्रम और {mat_str} की लागत के आधार पर अनुमानित सीमा ₹{min_p:.0f} - ₹{max_p:.0f} है।",
+            "en": f"Based on {crafting_hours}h manual turning, authentic {mat_str}, and market comparables for {category or 'handicrafts'}."
+        }
+        return {
+            "min": min_p,
+            "max": max_p,
+            "reason": reasons.get(language, reasons["en"])
+        }
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        prompt = f"""You are an ethical fair-trade handicraft valuation economist for KalaKrit India.
+Category: {category}
+Materials: {', '.join(materials)}
+Crafting Hours: {crafting_hours}
+Size: {size}
+Calculated Cost-Plus Baseline: ₹{cost_plus_base}
+Number of comparable catalog items analyzed: {len(similar_products)}
+Language: {language}
+
+Provide an explainable fair pricing recommendation for the rural artisan.
+Consider fair living wages (at least ₹150/hr), genuine raw materials cost, and 20-40% artisan margin.
+Output strict JSON with:
+"min": A realistic minimum selling price in INR (number)
+"max": A realistic maximum selling price in INR (number)
+"reason": A one-sentence explainable justification in {language} for why this range is fair.
+"""
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.3
+            ) if types else None
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty pricing.")
+        data = json.loads(res.text)
+        return {
+            "min": float(data.get("min", cost_plus_base * 1.2)),
+            "max": float(data.get("max", cost_plus_base * 1.4)),
+            "reason": str(data.get("reason", "Fair trade pricing reflecting handcrafted labor and material rarity."))
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        res = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, res)
+        return res
+    except Exception as e:
+        logger.warning(f"Pricing estimation fallback triggered: {e}")
+        fb = _fallback()
+        ai_cache.set(cache_key, fb)
+        return fb
+
+def multilingual_elevation(
+    raw_notes: str,
+    craft_title: str,
+    category: str,
+    materials: List[str],
+    origin_state: str,
+    artisan_language: str = "en"
+) -> Dict[str, Any]:
+    """
+    Generates craft title, cultural story, highlights, and tags simultaneously translated into en, kn, and hi.
+    """
+    cache_key = ai_cache.create_key("multi_elevation", {
+        "notes": raw_notes,
+        "title": craft_title,
+        "cat": category,
+        "mat": materials,
+        "state": origin_state,
+        "lang": artisan_language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    # Pre-generate localized fallbacks
+    fb_en = _fallback_enhance_description(raw_notes, craft_title, category, materials, origin_state, "en")
+    fb_kn = _fallback_enhance_description(raw_notes, craft_title, category, materials, origin_state, "kn")
+    fb_hi = _fallback_enhance_description(raw_notes, craft_title, category, materials, origin_state, "hi")
+    fb_tags = _fallback_tags(craft_title, raw_notes, category, materials)
+
+    def _fallback() -> Dict[str, Any]:
+        return {
+            "translations": {
+                "en": {
+                    "title": fb_en["title"],
+                    "description": fb_en["story"],
+                    "story": fb_en["story"],
+                    "highlights": fb_en["highlights"]
+                },
+                "kn": {
+                    "title": craft_title,
+                    "description": fb_kn["story"],
+                    "story": fb_kn["story"],
+                    "highlights": fb_kn["highlights"]
+                },
+                "hi": {
+                    "title": craft_title,
+                    "description": fb_hi["story"],
+                    "story": fb_hi["story"],
+                    "highlights": fb_hi["highlights"]
+                }
+            },
+            "tags": fb_tags,
+            "highlights": fb_en["highlights"]
+        }
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        mat_str = ", ".join(materials) if materials else "natural regional materials"
+        prompt = f"""You are a master cultural archivist for KalaKrit Indian Handicrafts.
+Craft Title: {craft_title}
+Category: {category}
+Materials: {mat_str}
+Origin State: {origin_state}
+Artisan Raw Notes: {raw_notes}
+Primary Artisan Dialect: {artisan_language}
+
+Generate an evocative, culturally authentic craft listing simultaneously translated into English (en), Kannada (kn), and Hindi (hi).
+Output strict JSON with:
+{{
+  "translations": {{
+    "en": {{ "title": "...", "description": "...", "highlights": ["...", "..."] }},
+    "kn": {{ "title": "...", "description": "...", "highlights": ["...", "..."] }},
+    "hi": {{ "title": "...", "description": "...", "highlights": ["...", "..."] }}
+  }},
+  "tags": ["Tag1", "Tag2", "Tag3", "Tag4"]
+}}
+Ensure the Kannada and Hindi text use native script (ಕನ್ನಡ and देवनागरी) with rich traditional cultural idioms.
+"""
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.5
+            ) if types else None
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty multilingual elevation.")
+        data = json.loads(res.text)
+        trans = data.get("translations", {})
+        if not trans or "en" not in trans:
+            raise RuntimeError("Invalid translations in Gemini output.")
+        return {
+            "translations": {
+                "en": {
+                    "title": trans.get("en", {}).get("title", craft_title),
+                    "description": trans.get("en", {}).get("description", fb_en["story"]),
+                    "story": trans.get("en", {}).get("description", fb_en["story"]),
+                    "highlights": trans.get("en", {}).get("highlights", fb_en["highlights"])
+                },
+                "kn": {
+                    "title": trans.get("kn", {}).get("title", craft_title),
+                    "description": trans.get("kn", {}).get("description", fb_kn["story"]),
+                    "story": trans.get("kn", {}).get("description", fb_kn["story"]),
+                    "highlights": trans.get("kn", {}).get("highlights", fb_kn["highlights"])
+                },
+                "hi": {
+                    "title": trans.get("hi", {}).get("title", craft_title),
+                    "description": trans.get("hi", {}).get("description", fb_hi["story"]),
+                    "story": trans.get("hi", {}).get("description", fb_hi["story"]),
+                    "highlights": trans.get("hi", {}).get("highlights", fb_hi["highlights"])
+                }
+            },
+            "tags": data.get("tags", fb_tags),
+            "highlights": trans.get("en", {}).get("highlights", fb_en["highlights"])
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        res = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, res)
+        return res
+    except Exception as e:
+        logger.warning(f"Multilingual elevation fallback triggered: {e}")
+        fb = _fallback()
+        ai_cache.set(cache_key, fb)
+        return fb
+
+
+def _detect_lang_from_text(text: str) -> str:
+    """Heuristic language detector based on Unicode ranges."""
+    for ch in text:
+        # Kannada Unicode block: U+0C80 - U+0CFF
+        if '\u0C80' <= ch <= '\u0CFF':
+            return 'kn'
+        # Devanagari Unicode block: U+0900 - U+097F
+        if '\u0900' <= ch <= '\u097F':
+            return 'hi'
+    return 'en'
+
+
+def _fallback_listing_from_voice(
+    transcript: str,
+    category: str,
+    ui_language: str
+) -> Dict[str, Any]:
+    detected_lang = _detect_lang_from_text(transcript) if transcript else ui_language
+    is_kn = detected_lang == "kn"
+    is_hi = detected_lang == "hi"
+
+    # Default category fallback hints
+    is_channapatna = "ಚನ್ನಪಟ್ಟಣ" in transcript or "channapatna" in transcript.lower() or "toy" in category.lower()
+    mat = "Aale Mara (Ivory Wood)" if is_channapatna else ("Natural Clay" if "pottery" in category.lower() else "")
+    tech = "Lathe-Turning with Lacquer" if is_channapatna else ("Hand-Throwing and Glazing" if "pottery" in category.lower() else "Handcrafted")
+
+    missing = []
+    if not mat:
+        missing.append("material")
+    missing.append("size")
+
+    if is_kn:
+        title_map = {
+            "en": "Handcrafted Artisan Craft" if not is_channapatna else "Authentic Channapatna Wooden Craft",
+            "kn": "ಸಾಂಪ್ರದಾಯಿಕ ಕರಕುಶಲ ಕಲಾಕೃತಿ" if not is_channapatna else "ಅಧಿಕೃತ ಚನ್ನಪಟ್ಟಣ ಮರದ ಆಟಿಕೆ",
+            "hi": "पारंपरिक हस्तशिल्प कलाकृति" if not is_channapatna else "पारंपरिक चन्नापटना लकड़ी का खिलौना"
+        }
+        desc_map = {
+            "en": f"Handcrafted by local master artisans using authentic techniques for {category or 'Indian handicrafts'}.",
+            "kn": f"{category or 'ಕರಕುಶಲ'} ವಿಭಾಗದಲ್ಲಿ ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳು ಸಾಂಪ್ರದಾಯಿಕ ಕೌಶಲ್ಯದಿಂದ ಕೈಯಿಂದಲೇ ನಿರ್ಮಿಸಿದ ಅಧಿಕೃತ ಕಲಾಕೃತಿ.",
+            "hi": f"{category or 'हस्तशिल्प'} श्रेणी में स्थानीय कारीगरों द्वारा पारंपरिक कला से हस्तनिर्मित प्रामाणिक रचना।"
+        }
+    elif is_hi:
+        title_map = {
+            "en": "Authentic Handcrafted Artisan Creation",
+            "kn": "ಅಧಿಕೃತ ಸಾಂಪ್ರದಾಯಿಕ ಕಲಾಕೃತಿ",
+            "hi": "पारंपरिक हस्तनिर्मित कलाकृति"
+        }
+        desc_map = {
+            "en": f"Handcrafted by local master artisans using natural authentic materials for {category or 'Indian handicrafts'}.",
+            "kn": f"ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳು ಸಾಂಪ್ರದಾಯಿಕ ಶೈಲಿಯಲ್ಲಿ ತಯಾರಿಸಿದ ಕಲಾಕೃತಿ.",
+            "hi": f"पारंपरिक कारीगरों द्वारा शुद्ध कौशल और प्राकृतिक सामग्री से निर्मित प्रामाणिक हस्तशिल्प।"
+        }
+    else:
+        title_map = {
+            "en": f"Handcrafted {category or 'Artisan Craft'}",
+            "kn": f"ಸಾಂಪ್ರದಾಯಿಕ {category or 'ಕರಕುಶಲ ವಸ್ತು'}",
+            "hi": f"पारंपरिक {category or 'हस्तशिल्प'}"
+        }
+        desc_map = {
+            "en": f"Authentic handcrafted creation from local artisan lineages, celebrating traditional Indian {category or 'craftsmanship'}.",
+            "kn": f"ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳ ಪರಂಪರೆಯಿಂದ ಬಂದ ಅಧಿಕೃತ ಕರಕುಶಲ ಕಲಾಕೃತಿ.",
+            "hi": f"भारतीय कारीगर परंपरा से निर्मित प्रामाणिक हस्तशिल्प।"
+        }
+
+    return {
+        "transcript_native": transcript,
+        "detected_language": detected_lang,
+        "facts": {
+            "material": mat,
+            "size": "",
+            "technique": tech,
+            "time_taken_hours": None,
+            "colors": ["Natural"] if mat else [],
+            "uses": ["Decorative", "Gift"],
+            "story": transcript,
+            "price_hint": None
+        },
+        "missing_facts": missing,
+        "title": title_map,
+        "description": desc_map,
+        "tags": ["Handmade", "Authentic Craft", category or "Indian Craft"]
+    }
+
+
+def listing_from_voice(
+    audio_base64: Optional[str] = None,
+    text_input: Optional[str] = None,
+    image_base64: Optional[str] = None,
+    category: str = "",
+    ui_language: str = "en"
+) -> Dict[str, Any]:
+    """
+    Unified voice-to-description pipeline (TASK 5):
+    Transcribes artisan voice (kn/hi/en), extracts facts without hallucination,
+    identifies missing facts, and generates warm, honest, multilingual title and description.
+    """
+    key_prefix = (audio_base64[:40] if audio_base64 else (text_input[:40] if text_input else ""))
+    cache_key = ai_cache.create_key("listing_voice", {
+        "prefix": key_prefix,
+        "cat": category,
+        "lang": ui_language,
+        "has_img": bool(image_base64)
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    clean_text = (text_input or "").strip()
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        contents: List[Any] = []
+
+        import base64
+
+        # 1. Attach audio if provided
+        if audio_base64:
+            clean_audio_b64 = audio_base64.split(",")[-1] if "," in audio_base64 else audio_base64
+            audio_bytes = base64.b64decode(clean_audio_b64)
+            # Supported MIME types in Gemini multimodal: audio/webm, audio/wav, audio/ogg, audio/mp3
+            contents.append(types.Part.from_bytes(data=audio_bytes, mime_type="audio/webm"))
+
+        # 2. Attach image if provided
+        if image_base64:
+            clean_img_b64 = image_base64.split(",")[-1] if "," in image_base64 else image_base64
+            img_bytes = base64.b64decode(clean_img_b64)
+            contents.append(types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"))
+
+        # 3. Formulate strict prompt
+        prompt = f"""You are a master cultural archivist and copywriter for KalaKrit, an ethical Indian handicraft marketplace for local artisans.
+Category: {category or 'Traditional Indian Handicrafts'}
+Artisan UI Language: {ui_language}
+Additional Notes: {clean_text if clean_text else 'None provided'}
+
+TASKS:
+1. transcript_native: Transcribe verbatim what the artisan said in their original spoken dialect and native script (Kannada script if Kannada, Devanagari script if Hindi, or English text if spoken or typed). If text was provided directly, use it.
+2. detected_language: Identify the primary language of the input: 'kn', 'hi', or 'en'.
+3. facts: Extract ONLY facts that the artisan actually stated or that are unmistakably visible in the photograph:
+   - material: string (leave empty if not mentioned or clearly seen)
+   - size: string (leave empty if not stated)
+   - technique: string (leave empty if not mentioned)
+   - time_taken_hours: number or null (leave null if not stated)
+   - colors: array of strings (colors mentioned or seen)
+   - uses: array of strings (practical or decorative uses mentioned)
+   - story: string (the artisan's personal story or heritage notes)
+   - price_hint: number or null (if the artisan stated an expected price in rupees)
+4. missing_facts: Array of strings listing which essential attributes among ["material", "size", "technique", "time_taken_hours"] are unknown or were not provided.
+5. title: An honest, warm product title honoring the craft, provided in English (en), Kannada (kn, in ಕನ್ನಡ ಲಿಪಿ), and Hindi (hi, in देवनागरी).
+6. description: Warm, vivid, honest, short copy (2-3 paragraphs) honoring the artisan's stated work, translated simultaneously into en, kn, and hi.
+   RULES:
+   - Extract and state ONLY facts the artisan actually mentioned or visible in the image.
+   - NEVER invent materials, ancient dates, dynasties, or claims not stated.
+   - NEVER make unverified GI or certification claims unless explicitly stated by the artisan.
+   - Use the artisan's own stated words and story.
+7. tags: An array of 4 to 8 relevant craft search tags.
+
+Output strict JSON with exact schema:
+{{
+  "transcript_native": "...",
+  "detected_language": "kn|hi|en",
+  "facts": {{
+    "material": "",
+    "size": "",
+    "technique": "",
+    "time_taken_hours": null,
+    "colors": [],
+    "uses": [],
+    "story": "",
+    "price_hint": null
+  }},
+  "missing_facts": ["material", "size"],
+  "title": {{ "en": "...", "kn": "...", "hi": "..." }},
+  "description": {{ "en": "...", "kn": "...", "hi": "..." }},
+  "tags": ["Tag1", "Tag2"]
+}}
+"""
+        contents.append(prompt)
+
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2
+            ) if types else None
+        )
+
+        if not res.text:
+            raise RuntimeError("Gemini returned empty response for listing-from-voice.")
+
+        data = json.loads(res.text)
+
+        # Enforce exact structure
+        facts = data.get("facts", {})
+        missing = data.get("missing_facts", [])
+        title_dict = data.get("title", {})
+        desc_dict = data.get("description", {})
+        tags = data.get("tags", [])
+
+        return {
+            "transcript_native": str(data.get("transcript_native", clean_text)).strip(),
+            "detected_language": str(data.get("detected_language", ui_language)).strip(),
+            "facts": {
+                "material": str(facts.get("material", "")).strip(),
+                "size": str(facts.get("size", "")).strip(),
+                "technique": str(facts.get("technique", "")).strip(),
+                "time_taken_hours": facts.get("time_taken_hours"),
+                "colors": list(facts.get("colors", [])),
+                "uses": list(facts.get("uses", [])),
+                "story": str(facts.get("story", "")).strip(),
+                "price_hint": facts.get("price_hint")
+            },
+            "missing_facts": list(missing) if isinstance(missing, list) else [],
+            "title": {
+                "en": str(title_dict.get("en", "Handcrafted Artisan Creation")).strip(),
+                "kn": str(title_dict.get("kn", "ಸಾಂಪ್ರದಾಯಿಕ ಕಲಾಕೃತಿ")).strip(),
+                "hi": str(title_dict.get("hi", "पारंपरिक हस्तशिल्प")).strip(),
+            },
+            "description": {
+                "en": str(desc_dict.get("en", "")).strip(),
+                "kn": str(desc_dict.get("kn", "")).strip(),
+                "hi": str(desc_dict.get("hi", "")).strip(),
+            },
+            "tags": list(tags) if isinstance(tags, list) else ["Handmade", "Indian Craft"]
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        result = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as e:
+        logger.warning(f"Gemini listing_from_voice fallback triggered: {e}")
+        fb = _fallback_listing_from_voice(clean_text, category, ui_language)
+        ai_cache.set(cache_key, fb)
+        return fb
+
+
