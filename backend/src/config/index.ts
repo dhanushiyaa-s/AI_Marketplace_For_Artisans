@@ -27,4 +27,10 @@ export const config = {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
   },
+  allowDemoPayments: process.env.ALLOW_DEMO_PAYMENTS === 'true',
+  orderExpiryTtlMinutes: parseInt(process.env.ORDER_EXPIRY_TTL_MINUTES || '15', 10),
+  orderExpiryIntervalMs: parseInt(process.env.ORDER_EXPIRY_INTERVAL_MS || '120000', 10),
+  embeddingDimensions: parseInt(process.env.EMBEDDING_DIMENSIONS || '768', 10),
+  labourRateInr: process.env.LABOUR_RATE_INR ? parseInt(process.env.LABOUR_RATE_INR, 10) : undefined,
+  internalApiKey: process.env.INTERNAL_API_KEY || 'kalakrit-internal-secret-2026',
 };

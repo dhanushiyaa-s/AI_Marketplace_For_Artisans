@@ -7,16 +7,23 @@ export interface TranslationDictionary {
     subtagline: string;
   };
   nav: {
+    home: string;
     explore: string;
+    marketplace: string;
     artisanStudio: string;
     myOrders: string;
     adminPortal: string;
+    adminLogin: string;
     askSahayak: string;
     login: string;
+    register: string;
+    aboutGuilds: string;
     logout: string;
     patron: string;
     craftArtisan: string;
     admin: string;
+    wishlist?: string;
+    artisanDashboard?: string;
   };
   hero: {
     badge: string;
@@ -49,6 +56,10 @@ export interface TranslationDictionary {
     loading: string;
     noResultsTitle: string;
     noResultsDesc: string;
+    relevanceScore: string;
+    noUnderBudget: string;
+    tryAdjustingFilter: string;
+    detectedFilters: string;
     price: string;
     byArtisan: string;
     addToCart: string;
@@ -148,6 +159,49 @@ export interface TranslationDictionary {
     recordingTimer: string;
     factsConfirmed: string;
     regenerateStory: string;
+    // Phase 1 Product Creation Sections & Taxonomy
+    sectionPhotos: string;
+    sectionInfo: string;
+    sectionStory: string;
+    sectionPricing: string;
+    sectionReview: string;
+    broadCategory: string;
+    craftTradition: string;
+    originRegion: string;
+    technique: string;
+    validationIssuesNotice: string;
+    readyToSubmit: string;
+    submittedUnderReview: string;
+    submittedApproved: string;
+    submittedNeedsChanges: string;
+    noPhotoUploaded: string;
+    removePhoto: string;
+    replacePhoto: string;
+    useCamera: string;
+    cameraInstruction: string;
+    pricingNotice: string;
+    translateToEnglish?: string;
+    translating?: string;
+    translateAndEnhance?: string;
+    enhancing?: string;
+    speakTitle?: string;
+    speakTechnique?: string;
+    speakNotes?: string;
+    typeNotes?: string;
+    speakPrompt?: string;
+    listening?: string;
+    clear?: string;
+    retry?: string;
+    unableToEnhance?: string;
+    backToDashboard?: string;
+    originalTranscript?: string;
+    faithfulTranslation?: string;
+    enhancedVersion?: string;
+    draftSaved?: string;
+    draftFound?: string;
+    resumeDraft?: string;
+    discardDraft?: string;
+    clearDraft?: string;
   };
   artisanDashboard: {
     title: string;
@@ -159,6 +213,17 @@ export interface TranslationDictionary {
     listNewCraftBtn: string;
     summarySpoken: string;
     weeklyInsight: string;
+  };
+  wishlist: {
+    title: string;
+    emptyTitle: string;
+    emptySubtitle: string;
+    exploreCrafts: string;
+    addedToast: string;
+    removedToast: string;
+    itemCount: string;
+    remove: string;
+    moveToCart: string;
   };
   cart: {
     title: string;
@@ -207,6 +272,10 @@ export interface TranslationDictionary {
     registerCustomerTab: string;
     registerArtisanTab: string;
     voiceHelpBanner: string;
+    welcomeCustomer: string;
+    welcomeArtisan: string;
+    welcomeAdmin: string;
+    logoutMessage: string;
   };
   landing: {
     chooseLanguage: string;
@@ -225,7 +294,7 @@ export interface TranslationDictionary {
   footer: {
     tagline: string;
     craftLineages: string;
-    techStack: string;
+    techStack?: string;
   };
 }
 
@@ -237,16 +306,22 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       subtagline: 'Direct from Indian Hands to Global Homes',
     },
     nav: {
+      home: 'Home',
       explore: 'Explore Crafts',
+      marketplace: 'Crafts Marketplace',
       artisanStudio: 'Artisan Studio',
       myOrders: 'My Orders',
       adminPortal: 'Admin Portal',
+      adminLogin: 'Admin Sign In',
       askSahayak: 'Ask Sahayak',
       login: 'Login',
+      register: 'Register',
+      aboutGuilds: 'Heritage Guilds',
       logout: 'Logout',
       patron: 'Patron',
       craftArtisan: 'Craft Artisan',
       admin: 'Marketplace Admin',
+      wishlist: 'Wishlist',
     },
     hero: {
       badge: 'Fair Trade • Authentic Craft • Direct Artisan Empowerment',
@@ -272,14 +347,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     catalog: {
       searchPlaceholder: "Search by craft, material, state (e.g., 'wood', 'Karnataka', 'silver')...",
       semanticPlaceholder: "Enter query in English, ಕನ್ನಡ, or हिन्दी (e.g. 'ಮಕ್ಕಳ ಆಟಿಕೆಗಳು', 'silver inlay')...",
-      semanticToggle: 'Gemini Semantic Search',
-      embeddingActive: 'Gemini Multilingual Vector Ranking Active (gemini-embedding-001 • 3072 dims)',
+      semanticToggle: 'AI Multilingual Search',
+      embeddingActive: 'AI-Powered Multilingual Search',
       rankBtn: 'Rank',
       giOnly: 'Verified Artisans Only',
       allCrafts: 'All Crafts',
       loading: 'Loading handcrafted treasures from database...',
       noResultsTitle: 'No artisan creations match your search',
       noResultsDesc: 'Try adjusting your search terms or clearing the category filters.',
+      relevanceScore: 'Relevance Score',
+      noUnderBudget: 'No handcrafted products found under ₹',
+      tryAdjustingFilter: 'Try increasing your budget or clearing category filters.',
+      detectedFilters: 'Intent & Constraints Detected',
       price: 'Price',
       byArtisan: 'By',
       addToCart: 'Add',
@@ -379,6 +458,48 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       recordingTimer: 'Recording ({s}s / 60s limit)',
       factsConfirmed: 'Facts confirmed — Generating story',
       regenerateStory: 'Regenerate Story',
+      sectionPhotos: 'Product Photos',
+      sectionInfo: 'Product Information',
+      sectionStory: 'AI Craft Story',
+      sectionPricing: 'Fair Pricing',
+      sectionReview: 'Review & Submit',
+      broadCategory: 'Product Category',
+      craftTradition: 'Craft Tradition',
+      originRegion: 'Region / State',
+      technique: 'Crafting Technique',
+      validationIssuesNotice: 'issues need attention before submission',
+      readyToSubmit: 'All mandatory details complete and ready for submission.',
+      submittedUnderReview: 'Submitted for review. Our trust & safety team will verify your listing.',
+      submittedApproved: 'Craft published directly to the live marketplace!',
+      submittedNeedsChanges: 'Changes requested by moderation team.',
+      noPhotoUploaded: 'No product photo uploaded yet',
+      removePhoto: 'Remove photo',
+      replacePhoto: 'Replace photo',
+      useCamera: 'Use Camera',
+      cameraInstruction: 'Take an authentic, well-lit photo of your craft creation',
+      pricingNotice: 'Production-cost foundation based on your supplied inputs. External market-aware pricing will be available in an upcoming update.',
+      translateToEnglish: 'Translate to English',
+      translating: 'Translating...',
+      translateAndEnhance: 'Translate & Enhance',
+      enhancing: 'Translating & Enhancing...',
+      speakTitle: 'Speak Title',
+      speakTechnique: 'Speak Technique',
+      speakNotes: 'Speak Notes',
+      typeNotes: 'Type Notes',
+      speakPrompt: 'Speak in your preferred language or type your notes.',
+      listening: 'Listening...',
+      clear: 'Clear',
+      retry: 'Retry',
+      unableToEnhance: 'Unable to translate or enhance this content right now.',
+      backToDashboard: 'Back to Dashboard',
+      originalTranscript: 'Original Transcript',
+      faithfulTranslation: 'Faithful Translation (English)',
+      enhancedVersion: 'Enhanced Marketplace Description',
+      draftSaved: 'Draft saved locally',
+      draftFound: 'Unsaved craft listing draft found',
+      resumeDraft: 'Resume Draft',
+      discardDraft: 'Discard Draft',
+      clearDraft: 'Start Fresh',
     },
     artisanDashboard: {
       title: 'Artisan Heritage Dashboard',
@@ -391,7 +512,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       summarySpoken: 'This week you received 2 new orders with total earnings of ₹2,900. 1 order is ready to pack for Channapatna Toys.',
       weeklyInsight: 'Your authentic Channapatna lathe craft has received 98% positive patron feedback this week.',
     },
-    cart: {
+    wishlist: {
+      title: 'My Saved Crafts',
+      emptyTitle: 'Your wishlist is empty',
+      emptySubtitle: 'Save your favorite authentic handcrafted items to purchase later.',
+      exploreCrafts: 'Explore Marketplace',
+      addedToast: 'Added to wishlist',
+      removedToast: 'Removed from wishlist',
+      itemCount: 'saved items',
+      remove: 'Remove',
+      moveToCart: 'Move to Cart',
+    },
+  cart: {
       title: 'Artisan Shopping Cart',
       itemsCount: 'items',
       emptyTitle: 'Your craft basket is empty.',
@@ -438,6 +570,10 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       registerCustomerTab: 'Create Customer Account',
       registerArtisanTab: 'Register as Artisan',
       voiceHelpBanner: 'Need help logging in? Speak in ಕನ್ನಡ, हिन्दी or English',
+      welcomeCustomer: 'Welcome, {{name}}',
+      welcomeArtisan: 'Welcome back, {{name}} – your workshop is ready',
+      welcomeAdmin: 'Welcome, Administrator',
+      logoutMessage: 'Logging out of KalaKrit...',
     },
     landing: {
       chooseLanguage: 'Choose your language',
@@ -455,8 +591,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     footer: {
       tagline: 'KalaKrit — AI-Powered Multilingual Marketplace for Local Artisans',
-      craftLineages: 'Honoring Channapatna Toys • Jaipur Blue Pottery • Bidriware • Kashmir Pashmina • Madhubani Folk Art',
-      techStack: 'Powered by React 19, TypeScript, Express, PostgreSQL, and Google Gemini AI.',
+      craftLineages: "Celebrating India's rich heritage of traditional art, crafts, and cultural expressions.\nEmpowering artisans and preserving timeless craftsmanship for generations to come.",
+      techStack: '',
     },
   },
 
@@ -467,12 +603,17 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       subtagline: 'ಭಾರತೀಯ ಕರಕುಶಲಕರ್ಮಿಗಳ ಕೈಗಳಿಂದ ಜಾಗತಿಕ ಮನೆಗಳಿಗೆ',
     },
     nav: {
+      home: 'ಮುಖಪುಟ',
       explore: 'ಕರಕುಶಲ ವಸ್ತುಗಳು',
+      marketplace: 'ಕರಕುಶಲ ಮಾರುಕಟ್ಟೆ',
       artisanStudio: 'ಕುಶಲಕರ್ಮಿ ಸ್ಟುಡಿಯೋ',
       myOrders: 'ನನ್ನ ಆದೇಶಗಳು',
       adminPortal: 'ನಿರ್ವಾಹಕ ಪೋರ್ಟಲ್',
+      adminLogin: 'ನಿರ್ವಾಹಕ ಲಾಗಿನ್',
       askSahayak: 'ಸಹಾಯಕನಿಗೆ ಕೇಳಿ',
       login: 'ಲಾಗಿನ್',
+      register: 'ನೋಂದಣಿ',
+      aboutGuilds: 'ಪರಂಪರೆ ಸಂಘಗಳು',
       logout: 'ಲಾಗ್ ಔಟ್',
       patron: 'ಗ್ರಾಹಕರು',
       craftArtisan: 'ಕುಶಲಕರ್ಮಿ',
@@ -502,14 +643,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     catalog: {
       searchPlaceholder: "ಕಲೆ, ವಸ್ತು ಅಥವಾ ರಾಜ್ಯದ ಮೂಲಕ ಹುಡುಕಿ (ಉದಾ: 'ಮರ', 'ಕರ್ನಾಟಕ', 'ಬೆಳ್ಳಿ')...",
       semanticPlaceholder: "ಕನ್ನಡ, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಹುಡುಕಿ (ಉದಾ: 'ಮಕ್ಕಳ ಆಟಿಕೆಗಳು', 'ಬೆಳ್ಳಿ ಹೂಜಿ')...",
-      semanticToggle: 'ಜೆಮಿನಿ ವೆಕ್ಟರ್ ಹುಡುಕಾಟ',
-      embeddingActive: 'ಜೆಮಿನಿ ಬಹುಭಾಷಾ ವೆಕ್ಟರ್ ಶ್ರೇಯಾಂಕ ಸಕ್ರಿಯವಾಗಿದೆ (gemini-embedding-001)',
+      semanticToggle: 'AI ಬಹುಭಾಷಾ ಹುಡುಕಾಟ',
+      embeddingActive: 'AI-ಚಾಲಿತ ಬಹುಭಾಷಾ ಹುಡುಕಾಟ ಸಕ್ರಿಯವಾಗಿದೆ',
       rankBtn: 'ಶ್ರೇಯಾಂಕ',
       giOnly: 'ಪರಿಶೀಲಿಸಿದ ಕುಶಲಕರ್ಮಿಗಳು ಮಾತ್ರ',
       allCrafts: 'ಎಲ್ಲಾ ಕರಕುಶಲಗಳು',
       loading: 'ಡೇಟಾಬೇಸ್‌ನಿಂದ ಕರಕುಶಲ ಉತ್ಪನ್ನಗಳನ್ನು ಪಡೆಯಲಾಗುತ್ತಿದೆ...',
       noResultsTitle: 'ಯಾವುದೇ ಕರಕುಶಲ ಉತ್ಪನ್ನಗಳು ದೊರೆತಿಲ್ಲ',
       noResultsDesc: 'ಹುಡುಕಾಟ ಪದಗಳನ್ನು ಬದಲಿಸಿ ಅಥವಾ ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ.',
+      relevanceScore: 'ಹೊಂದಾಣಿಕೆ ಅಂಕ',
+      noUnderBudget: '₹ ಮೊತ್ತಕ್ಕಿಂತ ಕಡಿಮೆ ಯಾವುದೇ ಕರಕುಶಲ ಉತ್ಪನ್ನಗಳು ದೊರೆತಿಲ್ಲ: ₹',
+      tryAdjustingFilter: 'ದಯವಿಟ್ಟು ಬಜೆಟ್ ಮಿತಿ ಹೆಚ್ಚಿಸಿ ಅಥವಾ ಫಿಲ್ಟರ್‌ಗಳನ್ನು ಬದಲಿಸಿ.',
+      detectedFilters: 'ಗುರುತಿಸಲಾದ ಶೋಧನಾ ಮಾನದಂಡಗಳು',
       price: 'ಬೆಲೆ',
       byArtisan: 'ಕುಶಲಕರ್ಮಿ',
       addToCart: 'ಸೇರಿಸಿ',
@@ -609,6 +754,48 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       recordingTimer: 'ರೆಕಾರ್ಡಿಂಗ್ ({s}s / ೬೦s ಮಿತಿ)',
       factsConfirmed: 'ವಿವರಗಳು ದೃಢಪಟ್ಟಿವೆ — ಕಥೆ ರಚಿಸಲಾಗುತ್ತಿದೆ',
       regenerateStory: 'ಮರುರಚಿಸಿ',
+      sectionPhotos: 'ಉತ್ಪನ್ನದ ಛಾಯಾಚಿತ್ರಗಳು',
+      sectionInfo: 'ಉತ್ಪನ್ನ ಮಾಹಿತಿ',
+      sectionStory: 'ಎಐ ಕರಕುಶಲ ಕಥೆ',
+      sectionPricing: 'ನ್ಯಾಯಯುತ ಬೆಲೆ',
+      sectionReview: 'ಪರಿಶೀಲಿಸಿ ಸಲ್ಲಿಸಿ',
+      broadCategory: 'ಮುಖ್ಯ ವಿಭಾಗ',
+      craftTradition: 'ಕರಕುಶಲ ಪರಂಪರೆ',
+      originRegion: 'ಪ್ರದೇಶ / ರಾಜ್ಯ',
+      technique: 'ಕರಕುಶಲ ತಂತ್ರ',
+      validationIssuesNotice: 'ಸಲ್ಲಿಸುವ ಮೊದಲು ಪರಿಹರಿಸಬೇಕಾದ ಸಮಸ್ಯೆಗಳಿವೆ',
+      readyToSubmit: 'ಎಲ್ಲಾ ಕಡ್ಡಾಯ ವಿವರಗಳು ಪೂರ್ಣಗೊಂಡಿವೆ ಮತ್ತು ಸಲ್ಲಿಸಲು ಸಿದ್ಧವಾಗಿವೆ.',
+      submittedUnderReview: 'ಪರಿಶೀಲನೆಗಾಗಿ ಸಲ್ಲಿಸಲಾಗಿದೆ. ನಮ್ಮ ತಂಡವು ನಿಮ್ಮ ಪಟ್ಟಿಯನ್ನು ಪರಿಶೀಲಿಸುತ್ತದೆ.',
+      submittedApproved: 'ಕರಕುಶಲ ವಸ್ತು ನೇರವಾಗಿ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಪ್ರಕಟವಾಗಿದೆ!',
+      submittedNeedsChanges: 'ಮಧ್ಯಸ್ಥಿಕೆ ತಂಡದಿಂದ ಬದಲಾವಣೆಗಳನ್ನು ವಿನಂತಿಸಲಾಗಿದೆ.',
+      noPhotoUploaded: 'ಇನ್ನೂ ಯಾವುದೇ ಛಾಯಾಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ',
+      removePhoto: 'ಚಿತ್ರವನ್ನು ತೆಗೆದುಹಾಕಿ',
+      replacePhoto: 'ಬೇರೆ ಚಿತ್ರ ಹಾಕಿ',
+      useCamera: 'ಕ್ಯಾಮೆರಾ ಬಳಸಿ',
+      cameraInstruction: 'ನಿಮ್ಮ ಕಲಾಕೃತಿಯ ನೈಜ, ಸ್ಪಷ್ಟ ಛಾಯಾಚಿತ್ರವನ್ನು ತೆಗೆದುಕೊಳ್ಳಿ',
+      pricingNotice: 'ನೀವು ನೀಡಿದ ವಿವರಗಳ ಆಧಾರದ ಮೇಲೆ ಉತ್ಪಾದನಾ ವೆಚ್ಚ ಲೆಕ್ಕಾಚಾರ. ಬಾಹ್ಯ ಮಾರುಕಟ್ಟೆ ಬೆಲೆ ಶೀಘ್ರದಲ್ಲೇ ಲಭ್ಯವಾಗಲಿದೆ.',
+      translateToEnglish: 'ಇಂಗ್ಲಿಷ್‌ಗೆ ಅನುವಾದಿಸಿ',
+      translating: 'ಅನುವಾದಿಸಲಾಗುತ್ತಿದೆ...',
+      translateAndEnhance: 'ಅನುವಾದಿಸಿ ಮತ್ತು ಸುಧಾರಿಸಿ',
+      enhancing: 'ಅನುವಾದ ಮತ್ತು ಸುಧಾರಣೆ ಪ್ರಕ್ರಿಯೆಯಲ್ಲಿದೆ...',
+      speakTitle: 'ಶೀರ್ಷಿಕೆ ಮಾತನಾಡಿ',
+      speakTechnique: 'ತಂತ್ರಜ್ಞಾನ ಮಾತನಾಡಿ',
+      speakNotes: 'ಟಿಪ್ಪಣಿಗಳನ್ನು ಮಾತನಾಡಿ',
+      typeNotes: 'ಟೈಪ್ ಮಾಡಿ',
+      speakPrompt: 'ನಿಮ್ಮ ಮಾತೃಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.',
+      listening: 'ಕೇಳಿಸಿಕೊಳ್ಳಲಾಗುತ್ತಿದೆ...',
+      clear: 'ತೆರವುಗೊಳಿಸಿ',
+      retry: 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ',
+      unableToEnhance: 'ಈಗ ಅನುವಾದಿಸಲು ಅಥವಾ ಸುಧಾರಿಸಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ.',
+      backToDashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ಗೆ ಹಿಂತಿರುಗಿ',
+      originalTranscript: 'ಮೂಲ ಮಾತು (ಕನ್ನಡ)',
+      faithfulTranslation: 'ನಿಖರ ಇಂಗ್ಲಿಷ್ ಅನುವಾದ',
+      enhancedVersion: 'ಸುಧಾರಿತ ಮಾರುಕಟ್ಟೆ ವಿವರಣೆ',
+      draftSaved: 'ಕರಡು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಉಳಿಸಲಾಗಿದೆ',
+      draftFound: 'ಉಳಿಸದ ಕರಡು ಪಟ್ಟಿ ಕಂಡುಬಂದಿದೆ',
+      resumeDraft: 'ಕರಡನ್ನು ಮುಂದುವರಿಸಿ',
+      discardDraft: 'ಕರಡು ಅಳಿಸಿ',
+      clearDraft: 'ಹೊಸದಾಗಿ ಪ್ರಾರಂಭಿಸಿ',
     },
     artisanDashboard: {
       title: 'ಕುಶಲಕರ್ಮಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
@@ -621,7 +808,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       summarySpoken: 'ಈ ವಾರ ನಿಮಗೆ ₹೨,೯೦೦ ಮೊತ್ತದ ೨ ಹೊಸ ಆದೇಶಗಳು ಬಂದಿವೆ. ಚನ್ನಪಟ್ಟಣ ಆಟಿಕೆಗಳ ೧ ಆದೇಶ ಪ್ಯಾಕಿಂಗ್‌ಗೆ ಸಿದ್ಧವಾಗಿದೆ.',
       weeklyInsight: 'ನಿಮ್ಮ ನೈಸರ್ಗಿಕ ಚನ್ನಪಟ್ಟಣ ಮರದ ಆಟಿಕೆಗಳಿಗೆ ಈ ವಾರ ಶೇ ೯೮ ಧನಾತ್ಮಕ ಗ್ರಾಹಕ ಪ್ರತಿಕ್ರಿಯೆ ಲಭಿಸಿದೆ.',
     },
-    cart: {
+    wishlist: {
+      title: 'ನನ್ನ ಮೆಚ್ಚಿನ ಕಲಾಕೃತಿಗಳು',
+      emptyTitle: 'ನಿಮ್ಮ ಮೆಚ್ಚಿನ ಪಟ್ಟಿ ಖಾಲಿಯಾಗಿದೆ',
+      emptySubtitle: 'ನಂತರ ಖರೀದಿಸಲು ನಿಮ್ಮ ಮೆಚ್ಚಿನ ಸಾಂಪ್ರದಾಯಿಕ ಕರಕುಶಲ ವಸ್ತುಗಳನ್ನು ಉಳಿಸಿ.',
+      exploreCrafts: 'ಮಾರುಕಟ್ಟೆ ಅನ್ವೇಷಿಸಿ',
+      addedToast: 'ಮೆಚ್ಚಿನ ಪಟ್ಟಿಗೆ ಸೇರಿಸಲಾಗಿದೆ',
+      removedToast: 'ಮೆಚ್ಚಿನ ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕಲಾಗಿದೆ',
+      itemCount: 'ಉಳಿಸಿದ ವಸ್ತುಗಳು',
+      remove: 'ತೆಗೆದುಹಾಕಿ',
+      moveToCart: 'ಬುಟ್ಟಿಗೆ ಸರಿಸಿ',
+    },
+  cart: {
       title: 'ಕರಕುಶಲ ಖರೀದಿ ಬುಟ್ಟಿ',
       itemsCount: 'ವಸ್ತುಗಳು',
       emptyTitle: 'ನಿಮ್ಮ ಖರೀದಿ ಬುಟ್ಟಿ ಖಾಲಿಯಾಗಿದೆ.',
@@ -668,6 +866,10 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       registerCustomerTab: 'ಗ್ರಾಹಕರ ಖಾತೆ ತೆರೆಯಿರಿ',
       registerArtisanTab: 'ಕುಶಲಕರ್ಮಿ ನೋಂದಣಿ',
       voiceHelpBanner: 'ಲಾಗಿನ್ ಮಾಡಲು ಸಹಾಯ ಬೇಕೇ? ಕನ್ನಡ, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಮಾತನಾಡಿ',
+      welcomeCustomer: 'ಸುಸ್ವಾಗತ, {{name}}',
+      welcomeArtisan: 'ಮರಳಿ ಸುಸ್ವಾಗತ, {{name}} – ನಿಮ್ಮ ಕಲಾ ಕಾರ್ಯಾಗಾರ ಸಿದ್ಧವಾಗಿದೆ',
+      welcomeAdmin: 'ಸುಸ್ವಾಗತ, ಆಡಳಿತಾಧಿಕಾರಿಗಳೇ',
+      logoutMessage: 'ಕಲಾಕೃತ್‌ನಿಂದ ಲಾಗ್‌ಔಟ್ ಆಗಲಾಗುತ್ತಿದೆ...',
     },
     landing: {
       chooseLanguage: 'ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ',
@@ -685,8 +887,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     footer: {
       tagline: 'ಕಲಾಕೃತ್ — ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳಿಗೆ ಎಐ ಆಧಾರಿತ ಬಹುಭಾಷಾ ಮಾರುಕಟ್ಟೆ',
-      craftLineages: 'ಚನ್ನಪಟ್ಟಣ ಆಟಿಕೆಗಳು • ಜೈಪುರ ಬ್ಲೂ ಪಾಟರಿ • ಬಿದ್ರಿ ಕಲೆ • ಕಾಶ್ಮೀರ ಪಶ್ಮಿನಾ • ಮಧುಬನಿ ಚಿತ್ರಕಲೆ',
-      techStack: 'React 19, TypeScript, Express, PostgreSQL ಮತ್ತು Google Gemini AI ತಂತ್ರಜ್ಞಾನ.',
+      craftLineages: 'ಭಾರತದ ಸಾಂಪ್ರದಾಯಿಕ ಕಲೆ, ಕರಕುಶಲ ಮತ್ತು ಸಾಂಸ್ಕೃತಿಕ ಅಭಿವ್ಯಕ್ತಿಗಳ ಶ್ರೀಮಂತ ಪರಂಪರೆಯನ್ನು ಸಂಭ್ರಮಿಸುತ್ತಿದೆ.\nಕುಶಲಕರ್ಮಿಗಳನ್ನು ಸಬಲೀಕರಣಗೊಳಿಸುವುದು ಮತ್ತು ಮುಂದಿನ ಪೀಳಿಗೆಗೆ ಕಾಲಾತೀತ ಕರಕುಶಲತೆಯನ್ನು ಸಂರಕ್ಷಿಸುವುದು.',
+      techStack: '',
     },
   },
 
@@ -697,12 +899,17 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       subtagline: 'भारतीय कारीगरों के हाथों से सीधे वैश्विक घरों तक',
     },
     nav: {
+      home: 'होम',
       explore: 'शिल्पकारी देखें',
+      marketplace: 'शिल्प बाज़ार',
       artisanStudio: 'कारीगर स्टूडियो',
       myOrders: 'मेरे ऑर्डर',
       adminPortal: 'प्रशासक पोर्टल',
+      adminLogin: 'प्रशासक लॉगिन',
       askSahayak: 'सहायक से पूछें',
       login: 'लॉग इन',
+      register: 'पंजीकरण',
+      aboutGuilds: 'विरासत संघ',
       logout: 'लॉग आउट',
       patron: 'ग्राहक',
       craftArtisan: 'शिल्पी / कारीगर',
@@ -732,14 +939,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     catalog: {
       searchPlaceholder: "शिल्प, सामग्री या राज्य से खोजें (उदा: 'लकड़ी', 'कर्नाटक', 'चाँदी')...",
       semanticPlaceholder: "हिंदी, कन्नड़ या अंग्रेजी में खोजें (उदा: 'लकड़ी के खिलौने', 'चाँदी का सुराही')...",
-      semanticToggle: 'जेमिनी वेक्टर खोज',
-      embeddingActive: 'जेमिनी बहुभाषी वेक्टर रैंकिंग सक्रिय (gemini-embedding-001 • 3072 dims)',
+      semanticToggle: 'AI बहुभाषी खोज',
+      embeddingActive: 'AI-संचालित बहुभाषी खोज सक्रिय',
       rankBtn: 'रैंक करें',
       giOnly: 'केवल सत्यापित कारीगर',
       allCrafts: 'सभी हस्तशिल्प',
       loading: 'डेटाबेस से हस्तनिर्मित वस्तुएँ लोड हो रही हैं...',
       noResultsTitle: 'कोई शिल्प वस्तु नहीं मिली',
       noResultsDesc: 'कृपया अलग शब्दों से खोजें या फ़िल्टर हटाएँ।',
+      relevanceScore: 'प्रासंगिकता स्कोर',
+      noUnderBudget: '₹ से कम मूल्य में कोई हस्तशिल्प उत्पाद नहीं मिला: ₹',
+      tryAdjustingFilter: 'कृपया अपना बजट बढ़ाएँ या श्रेणी फ़िल्टर हटाएँ।',
+      detectedFilters: 'पहचाने गए फ़िल्टर व उद्देश्य',
       price: 'मूल्य',
       byArtisan: 'शिल्पी',
       addToCart: 'जोड़ें',
@@ -839,6 +1050,48 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       recordingTimer: 'रिकॉर्डिंग ({s}s / ६०s सीमा)',
       factsConfirmed: 'तथ्य पुष्ट हुए — कथा बनाई जा रही है',
       regenerateStory: 'पुनः बनाएं',
+      sectionPhotos: 'उत्पाद फ़ोटोग्राफ़ी',
+      sectionInfo: 'उत्पाद जानकारी',
+      sectionStory: 'एआई शिल्प कथा',
+      sectionPricing: 'निष्पक्ष मूल्य',
+      sectionReview: 'समीक्षा और सबमिट',
+      broadCategory: 'मुख्य श्रेणी',
+      craftTradition: 'शिल्प परंपरा',
+      originRegion: 'क्षेत्र / राज्य',
+      technique: 'निर्माण तकनीक',
+      validationIssuesNotice: 'सबमिट करने से पहले इन बातों पर ध्यान दें',
+      readyToSubmit: 'सभी आवश्यक विवरण पूर्ण हैं और सबमिट करने के लिए तैयार हैं।',
+      submittedUnderReview: 'समीक्षा के लिए सबमिट किया गया। हमारी टीम इसकी पुष्टि करेगी।',
+      submittedApproved: 'शिल्प सीधे बाज़ार में प्रकाशित हो गया!',
+      submittedNeedsChanges: 'समीक्षा टीम द्वारा बदलाव का अनुरोध किया गया है।',
+      noPhotoUploaded: 'अभी कोई फ़ोटो अपलोड नहीं की गई',
+      removePhoto: 'फ़ोटो हटाएँ',
+      replacePhoto: 'फ़ोटो बदलें',
+      useCamera: 'कैमरा इस्तेमाल करें',
+      cameraInstruction: 'अपनी हस्तकला की साफ़ और स्पष्ट फ़ोटो लें',
+      pricingNotice: 'आपकी लागत के आधार पर तैयार न्यूनतम मूल्य। विस्तृत बाज़ार तुलना आगामी अपडेट में उपलब्ध होगी।',
+      translateToEnglish: 'अंग्रेजी में अनुवाद करें',
+      translating: 'अनुवाद हो रहा है...',
+      translateAndEnhance: 'अनुवाद और संवर्धित करें',
+      enhancing: 'अनुवाद और संवर्धन जारी है...',
+      speakTitle: 'शीर्षक बोलें',
+      speakTechnique: 'तकनीक बोलें',
+      speakNotes: 'विवरण बोलें',
+      typeNotes: 'टाइप करें',
+      speakPrompt: 'अपनी पसंदीदा भाषा में बोलें या टाइप करें।',
+      listening: 'सुन रहा है...',
+      clear: 'साफ़ करें',
+      retry: 'पुनः प्रयास करें',
+      unableToEnhance: 'वर्तमान में इस सामग्री का अनुवाद या संवर्धन नहीं किया जा सका।',
+      backToDashboard: 'डैशबोर्ड पर वापस जाएँ',
+      originalTranscript: 'मूल शब्द (हिंदी)',
+      faithfulTranslation: 'सटीक अंग्रेजी अनुवाद',
+      enhancedVersion: 'संवर्धित बाज़ार विवरण',
+      draftSaved: 'ड्राफ्ट स्थानीय रूप से सहेजा गया',
+      draftFound: 'सहेजा नहीं गया लिस्टिंग ड्राफ्ट मिला',
+      resumeDraft: 'ड्राफ्ट फिर से शुरू करें',
+      discardDraft: 'ड्राफ्ट हटाएं',
+      clearDraft: 'नया शुरू करें',
     },
     artisanDashboard: {
       title: 'कारीगर हेरिटेज डैशबोर्ड',
@@ -851,7 +1104,18 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       summarySpoken: 'इस सप्ताह आपको ₹२,९०० मूल्य के २ नए ऑर्डर मिले हैं। चन्नापट्टना खिलौनों का १ ऑर्डर पैक करने के लिए तैयार है।',
       weeklyInsight: 'आपके प्रामाणिक हस्तशिल्प को इस सप्ताह ९८% सकारात्मक ग्राहक रेटिंग मिली है।',
     },
-    cart: {
+    wishlist: {
+      title: 'मेरी पसंदीदा कलाकृतियाँ',
+      emptyTitle: 'आपकी पसंद सूची खाली है',
+      emptySubtitle: 'बाद में खरीदने के लिए अपनी पसंदीदा प्रामाणिक हस्तशिल्प वस्तुएं सहेजें।',
+      exploreCrafts: 'बाज़ार देखें',
+      addedToast: 'पसंद सूची में जोड़ा गया',
+      removedToast: 'पसंद सूची से हटाया गया',
+      itemCount: 'सहेजे गए उत्पाद',
+      remove: 'हटाएं',
+      moveToCart: 'कार्ट में ले जाएं',
+    },
+  cart: {
       title: 'कारीगर शॉपिंग कार्ट',
       itemsCount: 'वस्तुएँ',
       emptyTitle: 'आपकी कार्ट खाली है।',
@@ -898,6 +1162,10 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       registerCustomerTab: 'ग्राहक खाता बनाएँ',
       registerArtisanTab: 'कारीगर पंजीकरण',
       voiceHelpBanner: 'लॉग इन में मदद चाहिए? हिंदी, कन्नड़ या अंग्रेजी में बोलें',
+      welcomeCustomer: 'स्वागत है, {{name}}',
+      welcomeArtisan: 'पुनः स्वागत है, {{name}} – आपकी कार्यशाला तैयार है',
+      welcomeAdmin: 'स्वागत है, व्यवस्थापक',
+      logoutMessage: 'कलाकृत से लॉग आउट हो रहे हैं...',
     },
     landing: {
       chooseLanguage: 'अपनी भाषा चुनें',
@@ -915,8 +1183,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     footer: {
       tagline: 'कलाकृत — स्थानीय कारीगरों के लिए एआई-संचालित बहुभाषी बाज़ार',
-      craftLineages: 'चन्नापटना खिलौने • जयपुर ब्लू पॉटरी • बिदरी शिल्प • कश्मीर पश्मीना • मधुबनी लोक कला',
-      techStack: 'React 19, TypeScript, Express, PostgreSQL और Google Gemini AI द्वारा संचालित।',
+      craftLineages: 'पारंपरिक कला, शिल्प और सांस्कृतिक अभिव्यक्तियों की भारत की समृद्ध विरासत का उत्सव।\nकारीगरों को सशक्त बनाना और आने वाली पीढ़ियों के लिए कालजयी शिल्पकला को संरक्षित करना।',
+      techStack: '',
     },
   },
 };

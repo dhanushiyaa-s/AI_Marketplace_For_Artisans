@@ -193,6 +193,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
         </div>
       </div>
+      {/* Soft gradient transition to the watermarked content area below */}
+      <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-b from-transparent to-[#FAF3E3]/90 pointer-events-none" />
     </section>
   );
 };

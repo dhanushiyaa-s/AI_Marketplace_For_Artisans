@@ -11,9 +11,9 @@ export const Card: React.FC<CardProps> = ({
   ...props
 }) => {
   const variantStyles = {
-    elevated: 'bg-white border border-craft-border shadow-craft-sm hover:shadow-craft-md transition-shadow duration-200',
-    outlined: 'bg-white border border-craft-border',
-    subtle: 'bg-craft-subtle border border-craft-border/60',
+    elevated: 'bg-white/90 backdrop-blur-xs border border-craft-border shadow-craft-sm hover:shadow-craft-md transition-shadow duration-200',
+    outlined: 'bg-white/85 backdrop-blur-xs border border-craft-border',
+    subtle: 'bg-craft-subtle/85 backdrop-blur-xs border border-craft-border/60',
   };
 
   return (

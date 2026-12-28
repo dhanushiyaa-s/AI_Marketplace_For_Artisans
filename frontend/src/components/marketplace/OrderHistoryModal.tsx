@@ -10,6 +10,24 @@ interface OrderHistoryModalProps {
   onClose: () => void;
 }
 
+const ORDER_STAGES = [
+  { key: 'CONFIRMED', label: 'Confirmed' },
+  { key: 'PROCESSING', label: 'Processing' },
+  { key: 'SHIPPED', label: 'Shipped' },
+  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
+  { key: 'DELIVERED', label: 'Delivered' },
+];
+
+const getStageIndex = (status: string) => {
+  const norm = status?.toUpperCase() || '';
+  if (norm === 'DELIVERED') return 4;
+  if (norm === 'OUT_FOR_DELIVERY') return 3;
+  if (norm === 'SHIPPED') return 2;
+  if (norm === 'PROCESSING') return 1;
+  if (norm === 'CONFIRMED') return 0;
+  return -1;
+};
+
 export const OrderHistoryModal: React.FC<OrderHistoryModalProps> = ({ isOpen, onClose }) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,6 +98,54 @@ export const OrderHistoryModal: React.FC<OrderHistoryModalProps> = ({ isOpen, on
                     </span>
                   </div>
                 </div>
+
+                {/* Visual Order Lifecycle Tracking */}
+                {ord.status === 'CANCELLED' ? (
+                  <div className="p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700 font-medium">
+                    Order has been cancelled.
+                  </div>
+                ) : (
+                  <div className="py-2 px-1">
+                    <div className="flex items-center justify-between relative">
+                      <div className="absolute top-1/2 left-0 right-0 -translate-y-1/2 h-1 bg-craft-border z-0" />
+                      <div
+                        className="absolute top-1/2 left-0 -translate-y-1/2 h-1 bg-emerald-600 z-0 transition-all duration-300"
+                        style={{
+                          width: `${Math.max(0, (getStageIndex(ord.status) / (ORDER_STAGES.length - 1)) * 100)}%`,
+                        }}
+                      />
+                      {ORDER_STAGES.map((stage, idx) => {
+                        const currentStageIdx = getStageIndex(ord.status);
+                        const isCompleted = idx <= currentStageIdx;
+                        const isCurrent = idx === currentStageIdx;
+                        return (
+                          <div key={stage.key} className="relative z-10 flex flex-col items-center">
+                            <div
+                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border-2 transition-all ${
+                                isCompleted
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-craft-text-muted border-craft-border'
+                              } ${isCurrent ? 'ring-2 ring-emerald-300' : ''}`}
+                            >
+                              {isCompleted ? '✓' : idx + 1}
+                            </div>
+                            <span
+                              className={`text-[9px] mt-1 whitespace-nowrap font-medium ${
+                                isCurrent
+                                  ? 'text-emerald-800 font-bold'
+                                  : isCompleted
+                                  ? 'text-craft-text'
+                                  : 'text-craft-text-muted'
+                              }`}
+                            >
+                              {stage.label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Items */}
                 <div className="space-y-2">

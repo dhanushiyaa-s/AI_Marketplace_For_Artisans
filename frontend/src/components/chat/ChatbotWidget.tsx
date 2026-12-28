@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, X, Mic, Send, Volume2, VolumeX, Globe, ShoppingCart } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { api } from '../../services/api';
+import { useVoiceInput } from '../../hooks/useVoiceInput';
 import type { Product } from '../../services/api';
 import { VoiceWaveVisualizer } from '../voice/VoiceWaveVisualizer';
 import { LANGUAGE_LOCALES } from '../../hooks/useVoiceAssistant';
@@ -24,6 +25,7 @@ export interface ChatbotWidgetProps {
   defaultLanguage?: VoiceLanguage;
   onLanguageChange?: (lang: AppLanguage) => void;
   onCommandDetected?: (command: VoiceCommand) => void;
+  userRole?: 'CUSTOMER' | 'ARTISAN' | 'ADMIN';
 }
 
 export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
@@ -33,6 +35,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
   defaultLanguage = 'en',
   onLanguageChange,
   onCommandDetected: _onCommandDetected,
+  userRole,
 }) => {
   const [language, setLanguage] = useState<VoiceLanguage>(defaultLanguage);
   const [inputText, setInputText] = useState('');
@@ -48,11 +51,101 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const retryMessageRef = useRef<string>('');
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+
+  const hasVoiceForLocale = (lang: VoiceLanguage): boolean => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      return true;
+    }
+    const targetLocale = (LANGUAGE_LOCALES[lang] || 'en-IN').toLowerCase();
+    const langPrefix = targetLocale.split('-')[0];
+    return voices.some((v) => {
+      const vLang = (v.lang || '').toLowerCase();
+      return vLang === targetLocale || vLang.startsWith(langPrefix);
+    });
+  };
+
+  const handleReadAloud = (msgId: string, text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+    if (speakingMessageId === msgId) {
+      window.speechSynthesis.cancel();
+      setSpeakingMessageId(null);
+      return;
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = LANGUAGE_LOCALES[language] || 'en-IN';
+      utterance.rate = speechRate;
+      utterance.pitch = 1.0;
+
+      utterance.onstart = () => setSpeakingMessageId(msgId);
+      utterance.onend = () => setSpeakingMessageId(null);
+      utterance.onerror = () => setSpeakingMessageId(null);
+
+      setSpeakingMessageId(msgId);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeakingMessageId(null);
+    }
+  };
+
+  const {
+    isListening: isVoiceInputActive,
+    startListening: startSharedVoiceInput,
+    stopListening: stopSharedVoiceInput,
+  } = useVoiceInput({
+    locale: LANGUAGE_LOCALES[language] || 'en-IN',
+    onTranscript: (trimmed) => {
+      if (trimmed) {
+        setInputText(trimmed);
+        handleSend(trimmed);
+      }
+    },
+    onError: (err) => {
+      console.warn('Voice input fallback error:', err);
+      setIsRecording(false);
+    },
+  });
 
   useEffect(() => {
     setLanguage(defaultLanguage);
-    setMessages([]);
-    setQuickReplies([]);
+    const greetingText =
+      defaultLanguage === 'kn'
+        ? 'ನಮಸ್ಕಾರ! ಕಲಾವಿದರ ಉತ್ಪನ್ನಗಳನ್ನು ಹುಡುಕಲು ಅಥವಾ ಪ್ರಶ್ನೆ ಕೇಳಲು ನಾನು ಇಲ್ಲಿದ್ದೇನೆ.'
+        : defaultLanguage === 'hi'
+        ? 'नमस्ते! कलाकृत में आपका स्वागत है। आप मुझसे किसी भी शिल्प या उत्पाद के बारे में पूछ सकते हैं।'
+        : 'Namaste! Welcome to KalaKrit. Ask me about Indian crafts or use voice commands.';
+
+    setMessages([
+      {
+        id: 'initial',
+        sender: 'assistant',
+        text: greetingText,
+        timestamp: 'Just now',
+      },
+    ]);
+    if (userRole === 'ARTISAN') {
+      setQuickReplies(
+        defaultLanguage === 'kn'
+          ? ['ನ್ಯಾಯಯುತ ಬೆಲೆ ಸಲಹೆ', 'ಮರದ ಕರಕುಶಲ', 'ಸಾಮಗ್ರಿ ಮಾರ್ಗದರ್ಶನ']
+          : defaultLanguage === 'hi'
+          ? ['उचित मूल्य सुझाव', 'काष्ठ शिल्प', 'सामग्री मार्गदर्शन']
+          : ['Fair pricing tips', 'Woodcraft listings', 'Material guidance']
+      );
+    } else {
+      setQuickReplies(
+        defaultLanguage === 'kn'
+          ? ['ಆಟಿಕೆಗಳನ್ನು ತೋರಿಸಿ', 'ಬಿದ್ರಿ ಕರಕುಶಲ', 'ಕೈಮಗ್ಗ ಜವಳಿ']
+          : defaultLanguage === 'hi'
+          ? ['खिलौने दिखाएं', 'बिदरी शिल्प', 'हथकरघा वस्त्र']
+          : ['Show toys', 'Bidriware crafts', 'Handmade textiles']
+      );
+    }
   }, [defaultLanguage]);
 
   useEffect(() => {
@@ -116,7 +209,10 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
       };
       setMessages((prev) => [...prev, assistantMsg]);
       if (res.quick_replies) {
-        setQuickReplies(res.quick_replies);
+        const filtered = userRole === 'ARTISAN'
+          ? res.quick_replies.filter((q: string) => !q.toLowerCase().includes('cart') && !q.includes('ಕಾರ್ಟ್') && !q.includes('कार्ट'))
+          : res.quick_replies;
+        setQuickReplies(filtered);
       }
       speakText(res.reply, language);
     } catch {
@@ -131,58 +227,12 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
   };
 
   const toggleRecording = () => {
-    if (typeof window === 'undefined') return;
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      alert('Speech recognition is not supported in this browser. Please type your message.');
-      return;
-    }
-
-    if (isRecording) {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // Ignored
-        }
-      }
+    if (isVoiceInputActive || isRecording) {
+      stopSharedVoiceInput();
       setIsRecording(false);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognitionRef.current = recognition;
-      recognition.lang = LANGUAGE_LOCALES[language];
-      recognition.continuous = false;
-      recognition.interimResults = true;
-
-      recognition.onstart = () => {
-        setIsRecording(true);
-      };
-
-      recognition.onresult = (event: any) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          transcript += event.results[i][0].transcript;
-        }
-        setInputText(transcript);
-      };
-
-      recognition.onerror = () => {
-        setIsRecording(false);
-      };
-
-      recognition.onend = () => {
-        setIsRecording(false);
-      };
-
-      recognition.start();
-    } catch {
-      setIsRecording(false);
+    } else {
+      setIsRecording(true);
+      startSharedVoiceInput();
     }
   };
 
@@ -292,6 +342,33 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
             >
               {msg.text}
             </div>
+            {msg.sender === 'assistant' && (
+              <div className="flex items-center gap-1.5 mt-1 px-1">
+                <button
+                  type="button"
+                  onClick={() => handleReadAloud(msg.id, msg.text)}
+                  disabled={!hasVoiceForLocale(language)}
+                  title={
+                    !hasVoiceForLocale(language)
+                      ? `No speech voice found for ${LANGUAGE_LOCALES[language]}`
+                      : speakingMessageId === msg.id
+                      ? 'Stop reading'
+                      : 'Read aloud'
+                  }
+                  aria-label="Read message aloud"
+                  className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full transition-colors ${
+                    speakingMessageId === msg.id
+                      ? 'bg-amber-100 text-amber-800 font-semibold shadow-xs'
+                      : !hasVoiceForLocale(language)
+                      ? 'text-craft-text-muted opacity-50 cursor-not-allowed'
+                      : 'text-craft-text-muted hover:text-craft-primary hover:bg-craft-subtle'
+                  }`}
+                >
+                  <Volume2 className={`w-3 h-3 ${speakingMessageId === msg.id ? 'animate-pulse text-amber-700' : ''}`} />
+                  <span>{speakingMessageId === msg.id ? 'Stop' : 'Read aloud'}</span>
+                </button>
+              </div>
+            )}
             {msg.failed && <button onClick={() => handleSend(retryMessageRef.current)} disabled={isThinking} className="text-[11px] underline text-craft-primary mt-1">{language === 'kn' ? 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ' : language === 'hi' ? 'फिर से कोशिश करें' : 'Retry'}</button>}
             {msg.products?.map((product) => <div key={product.id} className="mt-2 w-[85%] rounded-craft border border-craft-border bg-white p-2 shadow-craft-sm">{product.images?.[0]?.imageUrl && <img src={product.images[0].imageUrl} alt={product.title} className="h-28 w-full rounded object-cover" />}<div className="mt-1 text-xs font-semibold">{product.title}</div><div className="text-xs text-craft-text-muted">₹{product.price}</div><button onClick={() => api.addToCart(product.id)} className="mt-2 flex items-center gap-1 rounded-full bg-craft-primary px-2.5 py-1 text-[11px] text-white"><ShoppingCart className="h-3 w-3" />{language === 'kn' ? 'ಕಾರ್ಟ್‌ಗೆ ಸೇರಿಸಿ' : language === 'hi' ? 'कार्ट में जोड़ें' : 'Add to cart'}</button></div>)}
             <span className="text-[10px] text-craft-text-muted mt-1 px-1">{msg.timestamp}</span>

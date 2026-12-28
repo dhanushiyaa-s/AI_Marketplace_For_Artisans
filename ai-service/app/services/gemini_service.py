@@ -5,6 +5,8 @@ from typing import List, Dict, Any, Optional
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from app.config import settings
 from app.services.cache_service import ai_cache
+from app.services.classifier_service import classify_category_locally
+from app.services.quota_service import quota_service
 
 logger = logging.getLogger(__name__)
 
@@ -328,7 +330,8 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "clear": True,
             "issues": [],
             "tip": tips.get(language, tips["en"]),
-            "category_guess": "Channapatna Wooden Toys",
+            "category_guess": "",
+            "suggested_title": title or "",
             "title_match": True,
             "title_match_note": ""
         }
@@ -346,9 +349,10 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "Identify: 1) Is it clear? (true/false) 2) Any issues (e.g. ['too dark', 'blurry', 'cut off']) "
             "3) A friendly one-sentence tip in English for the artisan on how to retake or improve lighting. "
             "4) Your best guess of the Indian craft category (e.g. 'Pottery', 'Wooden Toys', 'Handloom Textiles', 'Bidriware', 'Folk Painting', 'Jewelry'). "
-            "5) title_match: Does the image depict the craft described in the title? (true/false, default true if no title). "
+            "5) suggested_title: A concise authentic product title (3 to 6 words) based specifically on what this photo depicts (e.g. 'Handmade Blue Pottery Floral Bowl', 'Lost-Wax Brass Dhokra Figurine'). "
+            "6) title_match: Does the image depict the craft described in the title? (true/false, default true if no title). "
             "6) title_match_note: A short, gentle note explaining what the image actually depicts if it does not match the title (empty string if it matches).\n"
-            "Output strict JSON with keys: clear (bool), issues (list of strings), tip (string), category_guess (string), title_match (bool), title_match_note (string)."
+            "Output strict JSON with keys: clear (bool), issues (list of strings), tip (string), category_guess (string), suggested_title (string), title_match (bool), title_match_note (string)."
         )
         # Using types.Part.from_bytes if available, or clean prompt
         clean_b64 = image_base64.split(",")[-1] if "," in image_base64 else image_base64
@@ -373,7 +377,8 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "clear": bool(data.get("clear", True)),
             "issues": list(data.get("issues", [])),
             "tip": str(data.get("tip", "Good lighting and focus.")),
-            "category_guess": str(data.get("category_guess", "Wooden Toys")),
+            "category_guess": str(data.get("category_guess", "")),
+            "suggested_title": str(data.get("suggested_title", "")),
             "title_match": bool(data.get("title_match", True)),
             "title_match_note": str(data.get("title_match_note", ""))
         }
@@ -385,9 +390,7 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
         return result
     except Exception as e:
         logger.warning(f"Vision quality check fallback triggered: {e}")
-        fb = _fallback()
-        ai_cache.set(cache_key, fb)
-        return fb
+        return _fallback()
 
 def transcribe_audio(audio_base64: str, mime_type: str = "audio/webm", language: str = "en") -> Dict[str, Any]:
     """
@@ -482,7 +485,7 @@ def estimate_pricing(
 
     def _fallback() -> Dict[str, Any]:
         # Cost-plus base with 20% to 40% complexity margin
-        min_p = round(max(150.0, cost_plus_base * 1.20), 0)
+        min_p = round(max(settings.LABOUR_RATE_INR, cost_plus_base * 1.20), 0)
         max_p = round(max(min_p + 100.0, cost_plus_base * 1.40), 0)
         mat_str = ", ".join(materials) if materials else "authentic regional materials"
         reasons = {
@@ -508,7 +511,7 @@ Number of comparable catalog items analyzed: {len(similar_products)}
 Language: {language}
 
 Provide an explainable fair pricing recommendation for the rural artisan.
-Consider fair living wages (at least ₹150/hr), genuine raw materials cost, and 20-40% artisan margin.
+Consider fair living wages (at least ₹{settings.LABOUR_RATE_INR:.0f}/hr), genuine raw materials cost, and 20-40% artisan margin.
 Output strict JSON with:
 "min": A realistic minimum selling price in INR (number)
 "max": A realistic maximum selling price in INR (number)
@@ -531,16 +534,10 @@ Output strict JSON with:
             "reason": str(data.get("reason", "Fair trade pricing reflecting handcrafted labor and material rarity."))
         }
 
-    try:
-        future = _executor.submit(_call_gemini)
-        res = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
-        ai_cache.set(cache_key, res)
-        return res
-    except Exception as e:
-        logger.warning(f"Pricing estimation fallback triggered: {e}")
-        fb = _fallback()
-        ai_cache.set(cache_key, fb)
-        return fb
+    # Deterministic pricing (costs 0 Gemini API calls)
+    fb = _fallback()
+    ai_cache.set(cache_key, fb)
+    return fb
 
 def multilingual_elevation(
     raw_notes: str,
@@ -910,3 +907,428 @@ Output strict JSON with exact schema:
         return fb
 
 
+def _detect_script_language(text: str) -> tuple[str, str]:
+    """Basic script heuristic to identify Kannada, Hindi/Devanagari, or English."""
+    for ch in text:
+        code = ord(ch)
+        if 0x0C80 <= code <= 0x0CFF:
+            return "Kannada", "kn"
+        if 0x0900 <= code <= 0x097F:
+            return "Hindi", "hi"
+    return "English", "en"
+
+
+def _fallback_enhance_artisan_bio(bio: str, input_language: Optional[str] = None) -> Dict[str, Any]:
+    clean_bio = bio.strip()
+    lang_name, lang_code = _detect_script_language(clean_bio)
+    if input_language:
+        if input_language.startswith("kn"):
+            lang_name, lang_code = "Kannada", "kn"
+        elif input_language.startswith("hi"):
+            lang_name, lang_code = "Hindi", "hi"
+        elif input_language.startswith("en"):
+            lang_name, lang_code = "English", "en"
+
+    # Deterministic fallback preserving facts strictly
+    translated = clean_bio
+    enhanced = clean_bio
+    if lang_code == "en":
+        # Polish basic punctuation and capitalization if English
+        sentences = [s.strip().capitalize() for s in clean_bio.split(".") if s.strip()]
+        if sentences:
+            enhanced = ". ".join(sentences) + "."
+
+    return {
+        "detected_language": lang_name,
+        "detected_language_code": lang_code,
+        "original_bio": clean_bio,
+        "translated_bio": translated,
+        "enhanced_bio": enhanced,
+        "provider": "fallback",
+        "is_ai_generated": False
+    }
+
+
+def enhance_artisan_bio(
+    bio: str,
+    input_language: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Translates and enhances an artisan's personal profile bio into English.
+    Strictly preserves factual statements without inventing claims, awards, materials, lineage, or experience.
+    """
+    clean_bio = (bio or "").strip()
+    if not clean_bio:
+        return {
+            "detected_language": "English",
+            "detected_language_code": "en",
+            "original_bio": "",
+            "translated_bio": "",
+            "enhanced_bio": "",
+            "provider": "fallback",
+            "is_ai_generated": False
+        }
+
+    cache_key = ai_cache.create_key("artisan_bio_enhancement", {
+        "bio": clean_bio,
+        "input_language": input_language or "auto"
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        lang_hint = input_language or "Auto-detect"
+
+        prompt = f"""You are an expert multilingual cultural translator for KalaKrit, an ethical Indian marketplace.
+An artisan has provided their personal profile narrative:
+\"\"\"{clean_bio}\"\"\"
+
+Input Language Hint: {lang_hint}
+
+Your task:
+1. Detect the original language ("kn" for Kannada, "hi" for Hindi, "en" for English, or similar).
+2. Produce a faithful, accurate English translation (`translated_bio`) of the exact text, with zero embellishment.
+3. Produce a polished English bio (`enhanced_bio`) for the KalaKrit marketplace, improving grammar, sentence structure, and clarity while strictly preserving the artisan's authentic voice.
+
+STRICT ZERO-FABRICATION CONSTRAINTS:
+- NEVER invent or assume:
+  * Years of experience or starting age
+  * Awards, certifications, or recognitions
+  * Family lineage, generations, or ancestors
+  * Geographic origins or historical claims
+  * Materials or techniques not explicitly stated
+  * Government recognition or customer claims
+- If the artisan said "I make wooden toys", the enhanced bio MUST simply say "I craft handmade wooden toys." Do NOT claim 200-year-old tradition or generations of mastery.
+- Preserve only what the artisan actually shared.
+
+Return strict JSON only matching this schema:
+{{
+  "detected_language": "Kannada",
+  "detected_language_code": "kn",
+  "original_bio": "{clean_bio}",
+  "translated_bio": "...",
+  "enhanced_bio": "..."
+}}
+"""
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.2,
+            )
+        )
+
+        if not res.text:
+            raise RuntimeError("Gemini returned empty response for artisan bio enhancement.")
+
+        data = json.loads(res.text)
+        detected_lang = str(data.get("detected_language", "English")).strip()
+        detected_code = str(data.get("detected_language_code", "en")).strip()
+        translated_bio = str(data.get("translated_bio", clean_bio)).strip()
+        enhanced_bio = str(data.get("enhanced_bio", translated_bio or clean_bio)).strip()
+
+        return {
+            "detected_language": detected_lang,
+            "detected_language_code": detected_code,
+            "original_bio": clean_bio,
+            "translated_bio": translated_bio,
+            "enhanced_bio": enhanced_bio,
+            "provider": "gemini",
+            "is_ai_generated": True
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        result = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as e:
+        logger.warning(f"Gemini enhance_artisan_bio fallback triggered: {e}")
+        fb = _fallback_enhance_artisan_bio(clean_bio, input_language)
+        ai_cache.set(cache_key, fb)
+        return fb
+
+
+def translate_text(
+    text: str,
+    target_language: str = "en",
+    source_language: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Direct, faithful translation of a title, phrase, or sentence into English (or specified target language).
+    Strict zero-fabrication: Never invents, embellishes, or expands.
+    """
+    clean_text = (text or "").strip()
+    if not clean_text:
+        return {
+            "translated_text": "",
+            "detected_source_language": "en",
+            "provider": "fallback",
+            "is_ai_generated": False
+        }
+
+    cache_key = ai_cache.create_key("translate_text", {
+        "text": clean_text,
+        "target": target_language,
+        "source": source_language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
+
+    def _fallback() -> Dict[str, Any]:
+        return {
+            "translated_text": clean_text,
+            "detected_source_language": source_language or "auto",
+            "provider": "fallback",
+            "is_ai_generated": False
+        }
+
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        prompt = f"""You are a faithful multilingual translator for KalaKrit Indian Crafts.
+Translate the following craft title, technique, or phrase faithfully into {target_language}.
+Source Text: \"\"\"{clean_text}\"\"\"
+
+STRICT RULES:
+1. Provide ONLY a direct, faithful translation of the words.
+2. Do NOT invent adjectives, titles, awards, historical claims, or materials.
+3. Return JSON only:
+{{
+  "translated_text": "...",
+  "detected_source_language": "kn" | "hi" | "en"
+}}
+"""
+        res = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1,
+            )
+        )
+        if not res.text:
+            raise RuntimeError("Gemini returned empty translation.")
+        data = json.loads(res.text)
+        translated = str(data.get("translated_text", clean_text)).strip()
+        detected = str(data.get("detected_source_language", source_language or "auto")).strip()
+        return {
+            "translated_text": translated,
+            "detected_source_language": detected,
+            "provider": "gemini",
+            "is_ai_generated": True
+        }
+
+    try:
+        future = _executor.submit(_call_gemini)
+        result = future.result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as e:
+        logger.warning(f"Gemini translate_text fallback: {e}")
+        fb = _fallback()
+        ai_cache.set(cache_key, fb)
+        return fb
+
+
+def enhance_craft_notes(
+    notes: str,
+    input_language: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Translates and enhances artisan craft notes / product description into English.
+    Strictly zero-fabrication: Never invents years of experience, lineage, materials, or claims.
+    """
+    clean_notes = (notes or "").strip()
+    if not clean_notes:
+        return {
+            "detected_language": "English",
+            "detected_language_code": "en",
+            "original_text": "",
+            "translated_text": "",
+            "enhanced_text": "",
+            "provider": "fallback",
+            "is_ai_generated": False
+        }
+
+    # Leverage the bio/narrative zero-fabrication engine
+    res = enhance_artisan_bio(clean_notes, input_language)
+    return {
+        "detected_language": res["detected_language"],
+        "detected_language_code": res["detected_language_code"],
+        "original_text": res["original_bio"],
+        "translated_text": res["translated_bio"],
+        "enhanced_text": res["enhanced_bio"],
+        "provider": res["provider"],
+        "is_ai_generated": res["is_ai_generated"]
+    }
+
+
+
+
+
+
+def stage_a_preflight(
+    title: str = "",
+    notes: str = "",
+    image_base64: Optional[str] = None,
+    language: str = "en",
+    category: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Stage A: Pre-flight photo quality and category match pipeline.
+    Uses local kNN classifier first. Calls Gemini only if below threshold or for image check.
+    """
+    cache_key = ai_cache.create_key("stage_a", {
+        "title": title.strip().lower(),
+        "notes": notes.strip().lower()[:100],
+        "has_img": bool(image_base64),
+        "img_prefix": image_base64[:60] if image_base64 else "",
+        "lang": language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        cached_copy = dict(cached)
+        cached_copy["cached"] = True
+        return cached_copy
+
+    # Check image with CLIP over dataset products
+    clip_result = None
+    if image_base64:
+        try:
+            from app.services.clip_vision_service import vision_classifier
+            clip_result = vision_classifier.classify_image(image_base64, top_k=3)
+        except Exception as e:
+            logger.warning(f"CLIP vision classifier error: {e}")
+
+    # 1. Local kNN classification
+    local_cat = classify_category_locally(
+        title=title,
+        notes=notes,
+        threshold=0.75
+    )
+
+    if clip_result and clip_result.get("is_confident"):
+        category_suggestion = {
+            "suggested_category": clip_result["predicted_category"],
+            "suggested_craft": clip_result.get("predicted_craft", ""),
+            "suggested_title": clip_result.get("suggested_title", ""),
+            "confidence": clip_result["confidence"],
+            "source": "clip_dataset_knn",
+            "nearest_neighbors": clip_result.get("nearest_neighbors", [])
+        }
+    else:
+        category_suggestion = {
+        "suggested_category": local_cat["suggested_category"],
+        "confidence": local_cat["confidence"],
+        "source": local_cat["source"]
+    }
+
+    # 2. Quality check and title match
+    if image_base64:
+        if clip_result and clip_result.get("is_confident"):
+            qc = {
+                "clear": True,
+                "issues": [],
+                "tip": f"Matched {clip_result.get('predicted_craft', 'craft')} ({clip_result['predicted_category']}) from dataset patterns.",
+                "title_match": True,
+                "title_match_note": f"Visual features correspond to {clip_result.get('predicted_craft', '')} ({clip_result.get('suggested_title', '')})."
+            }
+        else:
+            qc = check_image_quality(image_base64=image_base64, language=language, title=title)
+        quality_check = {
+            "is_acceptable": qc.get("clear", True),
+            "issues": qc.get("issues", []),
+            "lighting": "good" if qc.get("clear", True) else "dim",
+            "clarity": "high" if qc.get("clear", True) else "low",
+            "tip": qc.get("tip", "")
+        }
+        title_image_match = {
+            "match": qc.get("title_match", True),
+            "confidence": 0.88 if qc.get("title_match", True) else 0.40,
+            "details": qc.get("title_match_note", "")
+        }
+        # If local category was below threshold and quality check guessed category, use it
+        if not local_cat["above_threshold"] and qc.get("category_guess"):
+            category_suggestion["suggested_category"] = qc["category_guess"]
+            category_suggestion["source"] = "gemini"
+            category_suggestion["confidence"] = 0.82
+    else:
+        quality_check = {
+            "is_acceptable": True,
+            "issues": [],
+            "lighting": "good",
+            "clarity": "high",
+            "tip": ""
+        }
+        title_image_match = {
+            "match": True,
+            "confidence": 0.90,
+            "details": ""
+        }
+
+    res = {
+        "quality_check": quality_check,
+        "title_image_match": title_image_match,
+        "category_suggestion": category_suggestion,
+        "cached": False
+    }
+    ai_cache.set(cache_key, res)
+    return res
+
+
+def stage_b_multilingual_listing(
+    audio_base64: Optional[str] = None,
+    transcript: Optional[str] = None,
+    category: str = "",
+    image_base64: Optional[str] = None,
+    artisan_confirmed_facts: Optional[Dict[str, Any]] = None,
+    ui_language: str = "en"
+) -> Dict[str, Any]:
+    """
+    Stage B: Single structured call for facts, missing facts, and warm multilingual story.
+    Runs after artisan confirmation.
+    """
+    cache_key = ai_cache.create_key("stage_b", {
+        "transcript": (transcript or "").strip()[:100],
+        "cat": category,
+        "lang": ui_language,
+        "has_img": bool(image_base64),
+        "img_prefix": image_base64[:60] if image_base64 else "",
+        "has_audio": bool(audio_base64)
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        cached_copy = dict(cached)
+        cached_copy["cached"] = True
+        return cached_copy
+
+    # Check daily call cap
+    if not quota_service.check_cap():
+        raise RuntimeError("Daily AI quota limit reached (150 calls). Please try again tomorrow.")
+
+    # Call existing listing_from_voice
+    res = listing_from_voice(
+        audio_base64=audio_base64,
+        text_input=transcript,
+        image_base64=image_base64,
+        category=category,
+        ui_language=ui_language
+    )
+
+    # If artisan provided confirmed facts, merge them
+    if artisan_confirmed_facts:
+        for k, v in artisan_confirmed_facts.items():
+            if v is not None and v != "":
+                res["facts"][k] = v
+                if k in res.get("missing_facts", []):
+                    res["missing_facts"].remove(k)
+
+    quota_service.record_call(endpoint="/ai/listing/stage-b", model=settings.GEMINI_MODEL, cache_hit=False)
+    ai_cache.set(cache_key, res)
+    res_copy = dict(res)
+    res_copy["cached"] = False
+    return res_copy

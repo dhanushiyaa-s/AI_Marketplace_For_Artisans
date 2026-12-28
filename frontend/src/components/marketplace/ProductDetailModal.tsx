@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShieldCheck, MapPin, Layers, Star, ShoppingBag, Send, Award, Heart, CheckCircle2 } from 'lucide-react';
+import { X, ShieldCheck, MapPin, Layers, Star, ShoppingBag, Send, Award, Heart, CheckCircle2, Flag, AlertTriangle, AlertCircle } from 'lucide-react';
 import { api } from '../../services/api';
 import type { Product, Review } from '../../services/api';
 import { Button } from '../ui/Button';
@@ -33,6 +33,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [buyQuantity, setBuyQuantity] = useState(1);
   const [similarProducts, setSimilarProducts] = useState<Product[]>([]);
+
+  // User Reporting state
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{ type: 'PRODUCT' | 'REVIEW'; id: string } | null>(null);
+  const [reportReason, setReportReason] = useState('INAPPROPRIATE');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportSuccess, setReportSuccess] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const t = translations[currentLanguage] || translations.en;
 
@@ -84,16 +93,38 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     e.preventDefault();
     if (!newComment.trim()) return;
     setSubmittingReview(true);
+    setReviewError(null);
     try {
       await api.submitReview(product.id, newRating, newComment);
       const res = await api.getProductReviews(product.id);
       setReviews(res.reviews);
       setStats(res.stats);
       setNewComment('');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to submit review', err);
+      setReviewError(err?.message || 'Only verified purchasers of this item are eligible to submit reviews.');
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const handleReportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTarget) return;
+    setReportLoading(true);
+    try {
+      await api.submitReport(reportTarget.type, reportTarget.id, reportReason, reportDetails);
+      setReportSuccess(true);
+      setTimeout(() => {
+        setShowReportModal(false);
+        setReportSuccess(false);
+        setReportDetails('');
+        setReportTarget(null);
+      }, 1800);
+    } catch (err) {
+      console.error('Failed to submit report', err);
+    } finally {
+      setReportLoading(false);
     }
   };
 
@@ -202,12 +233,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   {product.title}
                 </h2>
 
-                {/* Artisan attribution */}
-                <p className="text-xs text-craft-text-muted">
-                  Created with pride by{' '}
-                  <strong className="text-craft-text">{product.artisan?.user?.fullName || 'Master Artisan'}</strong>
-                  {product.artisan?.region ? ` (${product.artisan.region}, ${product.originState})` : ''}
-                </p>
+                {/* Artisan attribution & Trust/Safety Report button */}
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-craft-text-muted">
+                    Created with pride by{' '}
+                    <strong className="text-craft-text">{product.artisan?.user?.fullName || 'Master Artisan'}</strong>
+                    {product.artisan?.region ? ` (${product.artisan.region}, ${product.originState})` : ''}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportTarget({ type: 'PRODUCT', id: product.id });
+                      setShowReportModal(true);
+                    }}
+                    className="text-[11px] text-craft-text-muted hover:text-craft-primary flex items-center gap-1 transition-colors px-2 py-0.5 rounded border border-craft-border/60 hover:border-craft-primary/50"
+                    title="Report listing for misleading content or policy violation"
+                  >
+                    <Flag className="w-3 h-3 text-craft-text-muted hover:text-craft-primary" />
+                    <span>Report Listing</span>
+                  </button>
+                </div>
               </div>
 
               {/* Price & Rating */}
@@ -278,7 +323,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Sticky Buy Panel */}
+            {/* Sticky Buy Panel - Strictly hidden for Artisans and Admins */}
+            {currentUser?.role !== 'ARTISAN' && currentUser?.role !== 'ADMIN' ? (
             <div className="sticky bottom-0 bg-white pt-4 pb-2 border-t border-craft-border space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -331,6 +377,19 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <span>100% Direct Payout to {product.artisan?.user?.fullName || 'Artisan'}</span>
               </div>
             </div>
+            ) : (
+            <div className="sticky bottom-0 bg-white pt-4 pb-2 border-t border-craft-border flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-craft-text-muted uppercase block font-semibold">Catalog Price</span>
+                <span className="font-serif text-lg font-bold text-craft-text">
+                  ₹{Number(product.price).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-craft-text-muted">
+                {product.stockQuantity > 0 ? `${product.stockQuantity} units available` : 'Out of stock'}
+              </span>
+            </div>
+            )}
           </div>
         </div>
 
@@ -375,8 +434,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             {t.productModal.reviewsTitle}
           </h3>
 
-          {/* Review submission form */}
-          {currentUser && (
+          {/* Review submission form - Strictly restricted to Customers */}
+          {currentUser?.role === 'CUSTOMER' && (
             <form onSubmit={handleReviewSubmit} className="bg-craft-bg/30 p-4 rounded-craft border border-craft-border space-y-3 shadow-craft-xs">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-craft-text">{t.productModal.yourRating}:</span>
@@ -393,6 +452,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   ))}
                 </div>
               </div>
+              {reviewError && (
+                <div className="p-2.5 bg-red-50 border border-red-200 rounded-craft text-xs text-red-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{reviewError}</span>
+                </div>
+              )}
               <textarea
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
@@ -423,6 +488,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       {Array.from({ length: r.rating }).map((_, i) => (
                         <Star key={i} className="w-3 h-3 text-craft-gold fill-craft-gold" />
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportTarget({ type: 'REVIEW', id: r.id });
+                          setShowReportModal(true);
+                        }}
+                        className="text-craft-text-muted hover:text-craft-primary p-1 ml-1"
+                        title="Report review"
+                      >
+                        <Flag className="w-2.5 h-2.5" />
+                      </button>
                     </div>
                   </div>
                   <p className="text-craft-text-muted leading-relaxed">{r.comment}</p>
@@ -431,6 +507,94 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             )}
           </div>
         </div>
+
+        {/* User Content Reporting Modal Dialog */}
+        {showReportModal && (
+          <div className="absolute inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-craft border border-craft-border shadow-craft-lg max-w-md w-full p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-craft-border pb-3">
+                <div className="flex items-center gap-2 text-craft-text font-serif font-bold">
+                  <AlertTriangle className="w-4 h-4 text-craft-primary" />
+                  <span>Report Marketplace Content</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowReportModal(false)}
+                  className="p-1 rounded-full text-craft-text-muted hover:text-craft-text"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {reportSuccess ? (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-craft text-center space-y-2">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600 mx-auto" />
+                  <h4 className="font-bold text-sm text-emerald-900">Report Submitted</h4>
+                  <p className="text-xs text-emerald-800">
+                    Thank you for helping protect KalaKrit's craft community. Platform governance will review this incident.
+                  </p>
+                </div>
+              ) : (
+                <form onSubmit={handleReportSubmit} className="space-y-3">
+                  <p className="text-xs text-craft-text-muted">
+                    Reporting {reportTarget?.type === 'PRODUCT' ? 'Product Listing' : 'Customer Review'} for policy or quality violation.
+                  </p>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-craft-text">Reason for Report</label>
+                    <select
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      className="w-full p-2 text-xs rounded-craft border border-craft-border bg-white focus:outline-none focus:border-craft-primary"
+                    >
+                      <option value="MISMATCH">Image or description does not match product</option>
+                      <option value="SCAM">Off-platform payment or contact leak</option>
+                      <option value="INAPPROPRIATE">Abusive, profane, or inappropriate content</option>
+                      <option value="COPYRIGHT">Non-handmade or mass-produced counterfeit</option>
+                      <option value="OTHER">Other marketplace policy violation</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-craft-text">Additional Details (Optional)</label>
+                    {reviewError && (
+                <div className="p-2.5 bg-red-50 border border-red-200 rounded-craft text-xs text-red-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{reviewError}</span>
+                </div>
+              )}
+              <textarea
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                      placeholder="Explain what seems suspicious or inappropriate..."
+                      className="w-full p-2.5 text-xs rounded-craft border border-craft-border bg-white focus:outline-none focus:border-craft-primary"
+                      rows={3}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-craft-border">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowReportModal(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      isLoading={reportLoading}
+                    >
+                      Submit Report
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

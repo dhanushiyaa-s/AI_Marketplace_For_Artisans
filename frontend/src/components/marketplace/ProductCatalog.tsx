@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Sparkles, Filter, AlertCircle, Loader2, Mic } from 'lucide-react';
 import { ProductCard } from '../ui/ProductCard';
-import { api } from '../../services/api';
-import type { Product } from '../../services/api';
+import { api, getToken } from '../../services/api';
+import type { Product, User } from '../../services/api';
 import { translations } from '../../translations/i18n';
 import type { AppLanguage } from '../../translations/i18n';
 import { LANGUAGE_LOCALES } from '../../hooks/useVoiceAssistant';
@@ -14,10 +14,13 @@ interface ProductCatalogProps {
   currentLanguage?: AppLanguage;
   selectedCategorySlug?: string;
   onCategoryChange?: (categorySlug: string) => void;
+  currentUser?: User | null;
 }
 
 interface RankedProduct extends Product {
   similarity_score?: number;
+  relevance_score?: number;
+  match_reasons?: string[];
 }
 
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({
@@ -27,10 +30,12 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   currentLanguage = 'en',
   selectedCategorySlug,
   onCategoryChange,
+  currentUser,
 }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(selectedCategorySlug || 'all');
+  const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (selectedCategorySlug !== undefined) {
@@ -39,6 +44,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   }, [selectedCategorySlug]);
   const [searchQuery, setSearchQuery] = useState('');
   const [semanticResults, setSemanticResults] = useState<RankedProduct[] | null>(null);
+  const [extractedIntent, setExtractedIntent] = useState<any | null>(null);
   const [isSearchingSemantic, setIsSearchingSemantic] = useState(false);
   const [semanticError, setSemanticError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,6 +69,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         ...fetchedCats,
       ]);
       setProducts(fetchedProducts);
+      if (getToken()) {
+        api.getWishlist()
+          .then((items) => setWishlistIds(new Set(items.map((i) => i.productId))))
+          .catch(() => { });
+      }
     } catch {
       setProducts([]);
     } finally {
@@ -73,6 +84,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   const executeSemanticSearch = async (queryText: string) => {
     if (!queryText.trim()) {
       setSemanticResults(null);
+      setExtractedIntent(null);
       setSemanticError(null);
       return;
     }
@@ -83,13 +95,16 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
       const res = await api.semanticSearch(queryText.trim(), products);
       if (res.success && Array.isArray(res.results)) {
         setSemanticResults(res.results);
+        setExtractedIntent(res.intent || null);
       } else {
         setSemanticError('Semantic search response invalid.');
         setSemanticResults(null);
+        setExtractedIntent(null);
       }
     } catch (err: any) {
       setSemanticError(err?.message || 'Unable to connect to Gemini semantic embedding service.');
       setSemanticResults(null);
+      setExtractedIntent(null);
     } finally {
       setIsSearchingSemantic(false);
     }
@@ -98,6 +113,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   useEffect(() => {
     if (!searchQuery.trim() || products.length === 0) {
       setSemanticResults(null);
+      setExtractedIntent(null);
       setSemanticError(null);
       return;
     }
@@ -109,6 +125,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     setSearchQuery(val);
     if (!val.trim()) {
       setSemanticResults(null);
+      setExtractedIntent(null);
       setSemanticError(null);
     }
   };
@@ -151,11 +168,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
       semanticResults
         ? true
         : !searchQuery.trim() ||
-          p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.originState.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (p.artisan?.user?.fullName && p.artisan.user.fullName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-          (p.materials && p.materials.some((m) => m.toLowerCase().includes(searchQuery.toLowerCase())));
+        p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        p.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        p.originState.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (p.artisan?.user?.fullName && p.artisan.user.fullName.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (p.materials && p.materials.some((m) => m.toLowerCase().includes(searchQuery.toLowerCase())));
 
     return matchesCategory && matchesSearch;
   });
@@ -187,19 +204,60 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             <Mic className="h-4 w-4" />
           </button>
         </div>
+        <div className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-craft bg-amber-50/70 border border-amber-200/60 text-xs font-medium text-amber-900">
+          <Sparkles className="w-3.5 h-3.5 text-craft-gold flex-shrink-0" />
+          <span>{t.catalog.semanticToggle || 'Gemini Semantic Search'}</span>
+        </div>
       </div>
 
       {/* Semantic search runs automatically for each query. */}
       {searchQuery.trim() && (isSearchingSemantic || semanticResults) && (
-        <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-craft text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950">
-          <div className="flex items-center gap-2.5">
-            {isSearchingSemantic ? <Loader2 className="w-4 h-4 animate-spin text-amber-700" /> : <Sparkles className="w-4 h-4 text-amber-700 flex-shrink-0" />}
-            <span><strong>{isSearchingSemantic ? 'Finding relevant crafts…' : t.catalog.embeddingActive}</strong></span>
+        <div className="space-y-2">
+          <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-craft text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950">
+            <div className="flex items-center gap-2.5">
+              {isSearchingSemantic ? <Loader2 className="w-4 h-4 animate-spin text-amber-700" /> : <Sparkles className="w-4 h-4 text-amber-700 flex-shrink-0" />}
+              <span><strong>{isSearchingSemantic ? 'Finding relevant crafts…' : t.catalog.embeddingActive}</strong></span>
+            </div>
+            {semanticResults && (
+              <span className="text-[11px] font-semibold text-amber-900 bg-amber-200/70 px-2.5 py-0.5 rounded-full">
+                {semanticResults.length} relevant crafts found
+              </span>
+            )}
           </div>
-          {semanticResults && (
-            <span className="text-[11px] font-semibold text-amber-900 bg-amber-200/70 px-2.5 py-0.5 rounded-full">
-              {semanticResults.length} vectors ranked
-            </span>
+
+          {/* Extracted Intent & Hard Constraints Active Tags */}
+          {extractedIntent && (extractedIntent.budget_max || extractedIntent.recipient || extractedIntent.purpose || extractedIntent.age || extractedIntent.material) && (
+            <div className="flex flex-wrap items-center gap-1.5 p-2 bg-amber-100/60 border border-amber-200/80 rounded-craft text-[11px] text-amber-950">
+              <span className="font-bold flex items-center gap-1 mr-1 text-amber-900">
+                <Sparkles className="w-3 h-3 text-craft-gold" />
+                {t.catalog.detectedFilters}:
+              </span>
+              {extractedIntent.budget_max !== null && extractedIntent.budget_max !== undefined && (
+                <span className="px-2 py-0.5 bg-white border border-amber-300 text-amber-900 rounded-full font-semibold">
+                  💰 ≤ ₹{extractedIntent.budget_max}
+                </span>
+              )}
+              {extractedIntent.recipient && (
+                <span className="px-2 py-0.5 bg-white border border-amber-300 text-amber-900 rounded-full font-semibold capitalize">
+                  👤 {extractedIntent.recipient}
+                </span>
+              )}
+              {extractedIntent.purpose && (
+                <span className="px-2 py-0.5 bg-white border border-amber-300 text-amber-900 rounded-full font-semibold capitalize">
+                  🎯 {extractedIntent.purpose.replace('_', ' ')}
+                </span>
+              )}
+              {extractedIntent.age && (
+                <span className="px-2 py-0.5 bg-white border border-amber-300 text-amber-900 rounded-full font-semibold">
+                  👶 Age {extractedIntent.age}
+                </span>
+              )}
+              {extractedIntent.material && (
+                <span className="px-2 py-0.5 bg-white border border-amber-300 text-amber-900 rounded-full font-semibold capitalize">
+                  🪵 {extractedIntent.material}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -223,11 +281,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               setSelectedCategory(nextCat);
               onCategoryChange?.(nextCat);
             }}
-            className={`px-4 sm:px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all focus-ring shadow-xs ${
-              selectedCategory === cat.slug || selectedCategory === cat.id
-                ? 'bg-primary-800 text-white shadow-craft-sm font-bold'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
+            className={`px-4 sm:px-5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all focus-ring shadow-xs ${selectedCategory === cat.slug || selectedCategory === cat.id
+              ? 'bg-primary-800 text-white shadow-craft-sm font-bold'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
           >
             {cat.id === 'all' ? t.catalog.allCrafts : cat.name}
           </button>
@@ -257,18 +314,20 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           <h3 className="font-serif font-bold text-craft-text text-base">
             {t.catalog.noResultsTitle}
           </h3>
-          <p className="text-xs text-craft-text-muted">
-            {t.catalog.noResultsDesc}
+          <p className="text-xs text-craft-text-muted max-w-md mx-auto">
+            {extractedIntent?.budget_max !== null && extractedIntent?.budget_max !== undefined
+              ? `${t.catalog.noUnderBudget}${extractedIntent.budget_max}. ${t.catalog.tryAdjustingFilter}`
+              : t.catalog.noResultsDesc}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredProducts.map((prod) => (
             <div key={prod.id} className="relative flex flex-col">
-              {prod.similarity_score !== undefined && (
-                <div className="mb-1 text-right">
-                  <span className="text-[10px] bg-amber-100 text-amber-900 border border-amber-300 font-bold px-1.5 py-0.5 rounded shadow-craft-sm">
-                    Similarity: {(prod.similarity_score * 100).toFixed(1)}%
+              {prod.match_reasons && prod.match_reasons.length > 0 && (
+                <div className="mb-1 flex items-center text-[10px]">
+                  <span className="text-craft-primary font-medium truncate" title={prod.match_reasons.join(', ')}>
+                    ✨ {prod.match_reasons[0]}
                   </span>
                 </div>
               )}
@@ -282,6 +341,25 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 stockQuantity={prod.stockQuantity}
                 imageUrl={prod.images?.[0]?.imageUrl}
                 isSample={prod.isSample}
+                isWishlisted={wishlistIds.has(prod.id)}
+                userRole={currentUser?.role}
+                onToggleWishlist={async (id) => {
+                  try {
+                    if (wishlistIds.has(id)) {
+                      await api.removeFromWishlist(id);
+                      setWishlistIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(id);
+                        return next;
+                      });
+                    } else {
+                      await api.addToWishlist(id);
+                      setWishlistIds((prev) => new Set(prev).add(id));
+                    }
+                  } catch (err) {
+                    console.error('Wishlist toggle error:', err);
+                  }
+                }}
                 onAddToCart={() => onAddToCart(prod)}
                 onViewDetails={() => onSelectProduct(prod)}
                 labels={{

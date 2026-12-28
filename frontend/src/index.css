@@ -3,9 +3,17 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
+:root {
+  --kk-green: #1F4D2B;
+  --kk-terracotta: #B5532B;
+  --kk-cream: #FAF3E3;
+  --brand-watermark-opacity: 0.08;
+}
+
 @layer base {
   body {
-    @apply bg-craft-bg text-craft-text font-sans antialiased selection:bg-craft-gold-light selection:text-craft-primary;
+    background-color: var(--kk-cream);
+    @apply text-craft-text font-sans antialiased selection:bg-craft-gold-light selection:text-craft-primary;
     min-height: 100vh;
   }
 

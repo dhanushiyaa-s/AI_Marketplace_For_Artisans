@@ -1,5 +1,5 @@
-const BACKEND_BASE = 'http://localhost:5000/api';
-const AI_BASE = 'http://localhost:8000/api/v1';
+const BACKEND_BASE = (import.meta as any).env?.VITE_BACKEND_URL || '/api';
+const AI_BASE = (import.meta as any).env?.VITE_AI_URL || '/ai-api';
 
 export interface User {
   id: string;
@@ -9,8 +9,12 @@ export interface User {
   phone?: string;
   artisanProfile?: {
     id: string;
-    craftTitle: string;
+    craftTitle?: string;
     bio: string;
+    originalBio?: string | null;
+    originalLanguage?: string | null;
+    translatedBio?: string | null;
+    enhancedBio?: string | null;
     region: string;
     state: string;
   };
@@ -26,6 +30,12 @@ export interface Product {
   materials: string[];
   dimensions?: string;
   isSample?: boolean;
+  status?: string;
+  moderationStatus?: string;
+  riskLevel?: string;
+  riskScore?: number;
+  moderationReasons?: string[];
+  embedding?: { vectorData: number[]; dimensions: number; taskType?: string } | null;
   titleTranslations?: { en?: string; kn?: string; hi?: string } | null;
   descriptionTranslations?: { en?: string; kn?: string; hi?: string } | null;
   tagTranslations?: { en?: string[]; kn?: string[]; hi?: string[] } | null;
@@ -112,8 +122,78 @@ export interface Review {
   };
 }
 
+export interface ArtisanDashboardOrderToPack {
+  orderId: string;
+  orderShortId: string;
+  productTitle: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+  shippingAddress: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface ArtisanDashboardStats {
+  todaySales: number;
+  todaySalesCount: number;
+  weeklySales: number;
+  totalRevenue: number;
+  totalProducts: number;
+  activeListingsCount: number;
+  pendingReviewCount: number;
+  ordersToPackCount: number;
+  ordersToPack: ArtisanDashboardOrderToPack[];
+  artisanName: string;
+  region: string;
+  state: string;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  type: string;
+  isRead: boolean;
+  metadata?: Record<string, any>;
+  createdAt: string;
+}
+
+export const isTokenValid = (token: string | null): boolean => {
+  if (!token || typeof token !== 'string') return false;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    const payload = JSON.parse(jsonPayload);
+    if (!payload || typeof payload !== 'object') return false;
+    if (payload.exp && typeof payload.exp === 'number') {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (nowSeconds >= payload.exp) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const getToken = (): string | null => {
-  return localStorage.getItem('kalakrit_token');
+  const token = localStorage.getItem('kalakrit_token');
+  if (!token) return null;
+  if (!isTokenValid(token)) {
+    clearAuthData();
+    return null;
+  }
+  return token;
 };
 
 export const setAuthData = (token: string, user: User) => {
@@ -122,8 +202,19 @@ export const setAuthData = (token: string, user: User) => {
 };
 
 export const getStoredUser = (): User | null => {
+  const token = localStorage.getItem('kalakrit_token');
+  if (!token || !isTokenValid(token)) {
+    clearAuthData();
+    return null;
+  }
   const u = localStorage.getItem('kalakrit_user');
-  return u ? JSON.parse(u) : null;
+  if (!u) return null;
+  try {
+    return JSON.parse(u);
+  } catch {
+    clearAuthData();
+    return null;
+  }
 };
 
 export const clearAuthData = () => {
@@ -143,11 +234,20 @@ const authHeaders = () => {
 
 export const api = {
   // Auth
-  async login(credentials: { email: string; password: string }) {
+  async login(credentials: { email: string; password: string; expectedRole?: string }) {
     const res = await fetch(`${BACKEND_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),
+    });
+    return res.json();
+  },
+
+  async googleLogin(data: { email: string; fullName?: string; avatarUrl?: string }) {
+    const res = await fetch(`${BACKEND_BASE}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
     });
     return res.json();
   },
@@ -166,8 +266,12 @@ export const api = {
     password: string;
     fullName: string;
     phone?: string;
-    craftTitle: string;
-    bio: string;
+    craftTitle?: string;
+    bio?: string;
+    originalBio?: string;
+    originalLanguage?: string;
+    translatedBio?: string;
+    enhancedBio?: string;
     region: string;
     state: string;
     languagesSpoken?: string[];
@@ -178,6 +282,19 @@ export const api = {
       body: JSON.stringify(data),
     });
     return res.json();
+  },
+
+  async getPublicSettings(): Promise<{ gstRate: number; shippingFlatInr: number; shippingFreeThresholdInr: number } | null> {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/settings/public`);
+      const data = await res.json();
+      if (data.success && data.data) {
+        return data.data;
+      }
+    } catch {
+      // Fallback
+    }
+    return null;
   },
 
   async getMe() {
@@ -226,7 +343,7 @@ export const api = {
   },
 
   async semanticSearch(query: string, products: Product[]) {
-    const res = await fetch(`${AI_BASE}/ai/semantic-search`, {
+    const res = await fetch(`${AI_BASE}/semantic-search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, products }),
@@ -247,11 +364,21 @@ export const api = {
     originState: string;
     dimensions?: string;
     imageUrl?: string;
+    imageBase64?: string;
   }) {
     const res = await fetch(`${BACKEND_BASE}/products`, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify(productData),
+    });
+    return res.json();
+  },
+
+  async updateProduct(productId: string, updateData: Record<string, any>) {
+    const res = await fetch(`${BACKEND_BASE}/products/${productId}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify(updateData),
     });
     return res.json();
   },
@@ -329,11 +456,11 @@ export const api = {
     return res.json();
   },
 
-  async createOrder(items: { productId: string; quantity: number }[], shippingAddress: string) {
+  async createOrder(items: { productId: string; quantity: number }[], shippingAddress: string, paymentMethod?: string) {
     const res = await fetch(`${BACKEND_BASE}/orders`, {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ items, shippingAddress }),
+      body: JSON.stringify({ items, shippingAddress, paymentMethod }),
     });
     return res.json();
   },
@@ -358,6 +485,145 @@ export const api = {
     });
     const data = await res.json();
     return (data.data?.orders || []) as Order[];
+  },
+
+  // Category Pricing Stats & Config
+  async getPricingConfig() {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/categories/pricing-config`);
+      const data = await res.json();
+      return (data.data || { labourRateInr: undefined }) as { labourRateInr: number };
+    } catch {
+      return { labourRateInr: undefined };
+    }
+  },
+
+  async getCategoryPriceStats(categoryIdOrSlug: string) {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/categories/${encodeURIComponent(categoryIdOrSlug)}/price-stats`);
+      const data = await res.json();
+      return (data.data || { insufficient_data: true, count: 0 }) as {
+        insufficient_data: boolean;
+        count: number;
+        category?: { id: string; name: string; slug: string };
+        median?: number;
+        q1?: number;
+        q3?: number;
+        iqr?: number;
+        min?: number;
+        max?: number;
+        labourRateInr?: number;
+      };
+    } catch {
+      return { insufficient_data: true, count: 0 };
+    }
+  },
+
+  // Wishlist
+  async getWishlist() {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/wishlist`, {
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      return (data.data?.items || []) as Array<{ id: string; productId: string; product: Product }>;
+    } catch {
+      return [];
+    }
+  },
+
+  async addToWishlist(productId: string) {
+    const res = await fetch(`${BACKEND_BASE}/wishlist/${productId}`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
+    return res.json();
+  },
+
+  async removeFromWishlist(productId: string) {
+    const res = await fetch(`${BACKEND_BASE}/wishlist/${productId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    return res.json();
+  },
+
+  // Artisan Dashboard Analytics
+  async getArtisanDashboardStats(): Promise<ArtisanDashboardStats | null> {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/artisan/dashboard-stats`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return (json.data || null) as ArtisanDashboardStats | null;
+    } catch {
+      return null;
+    }
+  },
+
+  async getArtisanProducts(): Promise<Product[]> {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/artisan/products`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return (json.data?.products || []) as Product[];
+    } catch {
+      return [];
+    }
+  },
+
+  // Notifications
+  async getNotifications(limit: number = 20, offset: number = 0) {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/notifications?limit=${limit}&offset=${offset}`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) return { notifications: [] as AppNotification[], total: 0, unreadCount: 0 };
+      const json = await res.json();
+      return json.data as { notifications: AppNotification[]; total: number; unreadCount: number };
+    } catch {
+      return { notifications: [] as AppNotification[], total: 0, unreadCount: 0 };
+    }
+  },
+
+  async getUnreadNotificationCount() {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/notifications/unread-count`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) return 0;
+      const json = await res.json();
+      return (json.data?.unreadCount || 0) as number;
+    } catch {
+      return 0;
+    }
+  },
+
+  async markNotificationAsRead(id: string) {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/notifications/${id}/read`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+      });
+      return res.json();
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async markAllNotificationsAsRead() {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/notifications/read-all`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+      });
+      return res.json();
+    } catch {
+      return { success: false };
+    }
   },
 
   // AI Services
@@ -490,6 +756,42 @@ export const api = {
     return await res.json();
   },
 
+  async enhanceArtisanBio(payload: { bio: string; input_language?: string }) {
+    const res = await fetch(`${AI_BASE}/ai/enhance-artisan-bio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(`Artisan bio enhancement failed with status ${res.status}`);
+    }
+    return await res.json();
+  },
+
+  async translateText(payload: { text: string; target_language?: string; source_language?: string }) {
+    const res = await fetch(`${AI_BASE}/ai/translate-text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(`Text translation failed with status ${res.status}`);
+    }
+    return await res.json();
+  },
+
+  async enhanceCraftNotes(payload: { notes: string; input_language?: string }) {
+    const res = await fetch(`${AI_BASE}/ai/enhance-craft-notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(`Craft notes enhancement failed with status ${res.status}`);
+    }
+    return await res.json();
+  },
+
   // Admin Endpoints
   async getAdminStats() {
     try {
@@ -503,6 +805,8 @@ export const api = {
           totalOrders: 0,
           gmv: 0,
           totalCustomers: 0,
+          weeklyGmv: [],
+          topProducts: [],
         }
       );
     } catch {
@@ -513,6 +817,8 @@ export const api = {
         totalOrders: 0,
         gmv: 0,
         totalCustomers: 0,
+        weeklyGmv: [],
+        topProducts: [],
       };
     }
   },
@@ -573,4 +879,100 @@ export const api = {
     });
     return res.json();
   },
+
+  // Automated Trust & Safety Exception Governance Endpoints
+  async getAdminExceptions() {
+    try {
+      const res = await fetch(`${BACKEND_BASE}/admin/exceptions`, { headers: authHeaders() });
+      const data = await res.json();
+      return (
+        data.data || {
+          summary: { totalExceptions: 0, productCount: 0, artisanCount: 0, reviewCount: 0, reportCount: 0 },
+          exceptions: { products: [], artisans: [], reviews: [], reports: [] },
+        }
+      );
+    } catch {
+      return {
+        summary: { totalExceptions: 0, productCount: 0, artisanCount: 0, reviewCount: 0, reportCount: 0 },
+        exceptions: { products: [], artisans: [], reviews: [], reports: [] },
+      };
+    }
+  },
+
+  async getModerationLogs(targetType?: string) {
+    try {
+      const query = targetType ? `?targetType=${encodeURIComponent(targetType)}` : '';
+      const res = await fetch(`${BACKEND_BASE}/admin/moderation-logs${query}`, { headers: authHeaders() });
+      const data = await res.json();
+      return data.data?.logs || [];
+    } catch {
+      return [];
+    }
+  },
+
+  async moderateProduct(id: string, action: 'APPROVE' | 'REJECT' | 'ARCHIVE', notes?: string) {
+    const res = await fetch(`${BACKEND_BASE}/admin/products/${id}/moderate`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ action, notes }),
+    });
+    return res.json();
+  },
+
+  async moderateArtisan(id: string, action: 'VERIFY' | 'REQUEST_INFO' | 'SUSPEND', notes?: string) {
+    const res = await fetch(`${BACKEND_BASE}/admin/artisans/${id}/moderate`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ action, notes }),
+    });
+    return res.json();
+  },
+
+  async resolveReport(id: string, action: 'RESOLVE' | 'DISMISS', notes?: string) {
+    const res = await fetch(`${BACKEND_BASE}/admin/reports/${id}/resolve`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ action, notes }),
+    });
+    return res.json();
+  },
+
+  async submitReport(targetType: 'PRODUCT' | 'ARTISAN' | 'REVIEW', targetId: string, reason: string, details?: string) {
+    const res = await fetch(`${BACKEND_BASE}/reports`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ targetType, targetId, reason, details }),
+    });
+    return res.json();
+  },
+
+  async getAdminSettings(): Promise<Record<string, string>> {
+    try {
+      const res = await fetch(BACKEND_BASE + '/admin/settings', { headers: authHeaders() });
+      const data = await res.json();
+      return data.data || {};
+    } catch {
+      return {};
+    }
+  },
+
+  async updateAdminSetting(key: string, value: string): Promise<{ success: boolean; data?: any }> {
+    const res = await fetch(BACKEND_BASE + '/admin/settings/' + key, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ value }),
+    });
+    return res.json();
+  },
+
+  async getAdminAiUsage(): Promise<any> {
+    try {
+      const res = await fetch(BACKEND_BASE + '/admin/ai-usage', { headers: authHeaders() });
+      const data = await res.json();
+      return data.data || null;
+    } catch {
+      return null;
+    }
+  },
+
 };

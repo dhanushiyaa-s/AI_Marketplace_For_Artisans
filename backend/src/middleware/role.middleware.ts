@@ -30,3 +30,7 @@ export const requireRole = (allowedRoles: Role | Role[]) => {
     next();
   };
 };
+
+export const authorizeRoles = (...allowedRoles: Role[]) => {
+  return requireRole(allowedRoles);
+};

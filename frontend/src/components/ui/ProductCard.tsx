@@ -16,6 +16,7 @@ export interface ProductCardProps {
   isLoading?: boolean;
   isWishlisted?: boolean;
   isSample?: boolean;
+  userRole?: string;
   onToggleWishlist?: (id: string) => void;
   onAddToCart?: (id: string) => void;
   onViewDetails?: (id: string) => void;
@@ -42,6 +43,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   isLoading = false,
   isWishlisted: initialWishlisted = false,
   isSample = false,
+  userRole,
   onToggleWishlist,
   onAddToCart,
   onViewDetails,
@@ -57,6 +59,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 }) => {
   const [wishlisted, setWishlisted] = useState(initialWishlisted);
   const isOutOfStock = stockQuantity <= 0;
+  const isArtisanOrAdmin = userRole === 'ARTISAN' || userRole === 'ADMIN';
 
   if (isLoading) {
     return <ProductCardSkeleton />;
@@ -108,21 +111,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
 
-        {/* Wishlist Heart Button */}
-        <button
-          type="button"
-          onClick={handleHeartClick}
-          aria-label={wishlisted ? `Remove ${title} from wishlist` : `Add ${title} to wishlist`}
-          className="absolute top-2.5 right-2.5 z-10 p-2 rounded-full bg-white/90 hover:bg-white text-craft-text shadow-craft-sm hover:scale-110 active:scale-95 transition-all focus-ring touch-target flex items-center justify-center"
-        >
-          <Heart
-            className={`w-4 h-4 transition-colors ${
-              wishlisted
+        {/* Wishlist Heart Button - Strictly hidden for Artisans and Admins */}
+        {!isArtisanOrAdmin && (
+          <button
+            type="button"
+            onClick={handleHeartClick}
+            aria-label={wishlisted ? `Remove ${title} from wishlist` : `Add ${title} to wishlist`}
+            className="absolute top-2.5 right-2.5 z-10 p-2 rounded-full bg-white/90 hover:bg-white text-craft-text shadow-craft-sm hover:scale-110 active:scale-95 transition-all focus-ring touch-target flex items-center justify-center"
+          >
+            <Heart
+              className={`w-4 h-4 transition-colors ${wishlisted
                 ? 'fill-red-600 text-red-600'
                 : 'text-craft-text-muted hover:text-red-500'
-            }`}
-          />
-        </button>
+                }`}
+            />
+          </button>
+        )}
       </div>
 
       {/* Card Content & Artisan Attribution */}
@@ -166,18 +170,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="touch-target"
             >
               <Eye className="w-3.5 h-3.5" />
+              {isArtisanOrAdmin && <span className="ml-1 text-xs">{labels.view || 'View'}</span>}
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={isOutOfStock}
-              onClick={() => onAddToCart?.(id)}
-              aria-label={`Add ${title} to cart`}
-              className="touch-target"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 mr-1" />
-              <span>{labels.add || 'Add'}</span>
-            </Button>
+            {!isArtisanOrAdmin && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isOutOfStock}
+                onClick={() => onAddToCart?.(id)}
+                aria-label={`Add ${title} to cart`}
+                className="touch-target"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 mr-1" />
+                <span>{labels.add || 'Add'}</span>
+              </Button>
+            )}
           </div>
         </div>
       </div>

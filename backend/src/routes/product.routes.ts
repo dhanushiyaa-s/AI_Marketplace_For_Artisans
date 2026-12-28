@@ -5,6 +5,7 @@ import {
   getProducts,
   getProductById,
   updateProduct,
+  deleteProduct,
   uploadProductImage,
 } from '../controllers/product.controller.js';
 import {
@@ -36,6 +37,7 @@ const upload = multer({
 router.get('/', getProducts);
 router.get('/:id', getProductById);
 
+// Artisan product management
 router.post(
   '/',
   authenticate,
@@ -52,6 +54,13 @@ router.put(
   updateProduct
 );
 
+router.delete(
+  '/:id',
+  authenticate,
+  requireRole([Role.ARTISAN, Role.ADMIN]),
+  deleteProduct
+);
+
 router.post(
   '/:id/images',
   authenticate,
@@ -60,11 +69,12 @@ router.post(
   uploadProductImage
 );
 
-// Review routes
+// Review routes - ONLY CUSTOMERS can write reviews
 router.get('/:id/reviews', getProductReviews);
 router.post(
   '/:id/reviews',
   authenticate,
+  requireRole(Role.CUSTOMER),
   validateRequest(createReviewSchema),
   createProductReview
 );

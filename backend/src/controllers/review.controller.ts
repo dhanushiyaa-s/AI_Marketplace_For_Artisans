@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { AppError } from '../middleware/error.middleware.js';
+import { ModerationService } from '../services/moderation.service.js';
 
 const prisma = new PrismaClient();
 
@@ -22,7 +23,22 @@ export const createProductReview = async (req: Request, res: Response, next: Nex
       throw new AppError('Product not found', 404);
     }
 
-    // Check if user already reviewed
+    // Verify purchase eligibility: customer must have ordered this product
+    const hasPurchased = await prisma.orderItem.findFirst({
+      where: {
+        productId,
+        order: {
+          customerId,
+          status: { in: ['CONFIRMED', 'SHIPPED', 'DELIVERED'] },
+        },
+      },
+    });
+
+    if (!hasPurchased) {
+      throw new AppError('Only verified buyers who have purchased this craft creation may submit a review.', 403);
+    }
+
+    // Check if user already reviewed - prevent duplicate reviews per policy
     const existingReview = await prisma.review.findUnique({
       where: {
         productId_customerId: {
@@ -33,22 +49,15 @@ export const createProductReview = async (req: Request, res: Response, next: Nex
     });
 
     if (existingReview) {
-      // Update existing review
-      const updated = await prisma.review.update({
-        where: { id: existingReview.id },
-        data: { rating, comment },
-        include: {
-          customer: {
-            select: { id: true, fullName: true },
-          },
-        },
-      });
-      res.json({
-        success: true,
-        data: { review: updated },
-      });
-      return;
+      throw new AppError('You have already submitted a review for this product. Duplicate reviews are not permitted.', 400);
     }
+
+    // Automated Trust & Safety Content Moderation
+    const modResult = await ModerationService.evaluateContent(comment, 'review', {
+      productId,
+      customerId,
+      rating,
+    });
 
     const review = await prisma.review.create({
       data: {
@@ -56,12 +65,25 @@ export const createProductReview = async (req: Request, res: Response, next: Nex
         customerId,
         rating,
         comment,
+        isApproved: modResult.isApproved,
+        riskScore: modResult.riskScore,
+        riskReasons: modResult.reasons,
       },
       include: {
         customer: {
           select: { id: true, fullName: true },
         },
       },
+    });
+
+    await ModerationService.recordModerationLog({
+      targetType: 'REVIEW',
+      targetId: review.id,
+      action: modResult.isApproved ? 'AUTO_APPROVED' : 'HELD_FOR_REVIEW',
+      riskScore: modResult.riskScore,
+      riskLevel: modResult.riskLevel,
+      reasons: modResult.reasons,
+      decisionBy: 'AI',
     });
 
     res.status(201).json({

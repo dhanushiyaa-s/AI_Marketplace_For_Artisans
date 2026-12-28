@@ -2,13 +2,103 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/brand/kalakrit-logo-bg.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KalaKrit — AI-Powered Multilingual Marketplace for Local Artisans</title>
+    <title>KalaKrit – Indian Artisan Marketplace</title>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+      /* Zero white-flash pre-hydration inline styles */
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #FAF3E3;
+        color: #292824;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      #kk-initial-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #FAF3E3;
+        background-image: url('/brand/kalakrit-logo-bg.png');
+        background-position: center center;
+        background-repeat: no-repeat;
+        background-size: contain;
+        animation: kkSplashFadeIn 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards, kkSplashBreathe 2.4s ease-in-out infinite 600ms;
+        box-sizing: border-box;
+      }
+      @media (max-width: 768px) {
+        #kk-initial-splash {
+          background-size: cover;
+        }
+      }
+      @keyframes kkSplashFadeIn {
+        from {
+          opacity: 0;
+          transform: scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes kkSplashBreathe {
+        0%, 100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.025);
+        }
+      }
+      #kk-splash-progress-track {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: rgba(181, 83, 43, 0.15);
+        overflow: hidden;
+      }
+      #kk-splash-progress-bar {
+        height: 100%;
+        width: 100%;
+        background: #B5532B;
+        animation: kkSplashLoading 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        transform-origin: left center;
+      }
+      @keyframes kkSplashLoading {
+        0% { transform: translateX(-100%); }
+        50% { transform: translateX(0%); }
+        100% { transform: translateX(100%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #kk-initial-splash {
+          animation: none !important;
+          opacity: 1 !important;
+          transform: none !important;
+        }
+        #kk-splash-progress-bar {
+          animation: none !important;
+          transform: none !important;
+        }
+      }
+    </style>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin: 0; background-color: #FAF3E3;">
+    <div id="root">
+      <div id="kk-initial-splash" aria-label="Loading KalaKrit – Indian Artisan Marketplace">
+        <div id="kk-splash-progress-track">
+          <div id="kk-splash-progress-bar"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

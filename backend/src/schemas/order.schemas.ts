@@ -10,6 +10,7 @@ export const createOrderSchema = z.object({
     )
     .min(1, 'Order must contain at least one item'),
   shippingAddress: z.string().min(5, 'Valid shipping address is required'),
+  paymentMethod: z.enum(['COD', 'cod', 'RAZORPAY', 'razorpay']).optional(),
 });
 
 export const verifyRazorpayPaymentSchema = z.object({

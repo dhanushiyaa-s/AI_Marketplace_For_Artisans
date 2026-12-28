@@ -84,12 +84,37 @@ export const Step6ExplainablePricing: React.FC<Step6ExplainablePricingProps> = (
   const [calculating, setCalculating] = useState(false);
   const [estimatedRange, setEstimatedRange] = useState<{ min: number; max: number } | null>(null);
   const [estimateReason, setEstimateReason] = useState<string>('');
+  const [hourlyWage, setHourlyWage] = useState<number>(150);
+  const [catStats, setCatStats] = useState<{
+    insufficient_data: boolean;
+    count: number;
+    median?: number;
+    q1?: number;
+    q3?: number;
+    iqr?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    api.getPricingConfig()
+      .then((cfg) => {
+        if (cfg?.labourRateInr) setHourlyWage(cfg.labourRateInr);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (category) {
+      api.getCategoryPriceStats(category)
+        .then((stats) => setCatStats(stats))
+        .catch(() => setCatStats({ insufficient_data: true, count: 0 }));
+    }
+  }, [category]);
 
   // Cost-plus calculation
   const matBase = CATEGORY_MATERIAL_TABLE[category] || 350;
   const sizeFactor = craftSize === 'Small' ? 0.8 : craftSize === 'Large' ? 1.4 : 1.0;
   const effectiveMatCost = Math.round(matBase * sizeFactor);
-  const laborWage = Math.round(craftingHours * 150); // ₹150/hr minimum living wage
+  const laborWage = Math.round(craftingHours * hourlyWage); // Centralized minimum living wage
   const packagingBuffer = 75;
   const costPlusBase = effectiveMatCost + laborWage + packagingBuffer;
   const marginMultiplier = craftSize === 'Large' ? 1.35 : 1.25;
@@ -98,15 +123,19 @@ export const Step6ExplainablePricing: React.FC<Step6ExplainablePricingProps> = (
   const fetchEstimate = async () => {
     setCalculating(true);
     try {
+      // Use real catalogue stats instead of synthetic mock
+      const stats = catStats || await api.getCategoryPriceStats(category).catch(() => ({ insufficient_data: true, count: 0 }));
+      const similarProducts = (!stats.insufficient_data && stats.median)
+        ? [{ title: `${category} catalogue benchmark`, price: stats.median }]
+        : [];
+
       const res = await api.estimatePricing({
         category,
         materials: selectedMaterials,
         crafting_hours: craftingHours,
         size: craftSize,
         cost_plus_base: costPlusBase,
-        similar_products: [
-          { title: `${category} artifact`, price: formulaSuggested },
-        ],
+        similar_products: similarProducts,
         language: currentLanguage,
       });
 

@@ -57,10 +57,21 @@ export const verifyPaymentSignature = (
     return false;
   }
 
+  if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    return false;
+  }
+
   const generatedSignature = crypto
     .createHmac('sha256', config.razorpay.keySecret)
     .update(`${razorpayOrderId}|${razorpayPaymentId}`)
     .digest('hex');
 
-  return generatedSignature === razorpaySignature;
+  const genBuf = Buffer.from(generatedSignature, 'utf8');
+  const sigBuf = Buffer.from(razorpaySignature, 'utf8');
+
+  if (genBuf.length !== sigBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(genBuf, sigBuf);
 };

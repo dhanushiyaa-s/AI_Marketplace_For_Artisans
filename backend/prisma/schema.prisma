@@ -20,8 +20,22 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum ModerationStatus {
+  APPROVED
+  NEEDS_REVIEW
+  REJECTED
+  FLAGGED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 enum OrderStatus {
   PENDING
+  PENDING_PAYMENT
   CONFIRMED
   SHIPPED
   DELIVERED
@@ -34,6 +48,16 @@ enum PaymentStatus {
   FAILED
   DEMO_RECORDED
 }
+
+enum NotificationType {
+  ORDER_PLACED
+  PRODUCT_APPROVED
+  PRODUCT_NEEDS_REVIEW
+  PRODUCT_REJECTED
+  PROFILE_VERIFIED
+  GENERAL
+}
+
 
 model User {
   id           String          @id @default(uuid())
@@ -51,27 +75,39 @@ model User {
   reviews      Review[]
   cart         Cart?
   wishlist     WishlistItem[]
+  reports      ContentReport[]
+  notifications Notification[]
 
   @@index([email])
 }
 
 model ArtisanProfile {
-  id              String    @id @default(uuid())
-  userId          String    @unique
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  craftTitle      String
+  id              String           @id @default(uuid())
+  userId          String           @unique
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  craftTitle      String           @default("Artisan")
   bio             String
+  originalBio     String?
+  originalLanguage String?
+  translatedBio   String?
+  enhancedBio     String?
   region          String
   state           String
   languagesSpoken String[]
   avatarUrl       String?
-  isVerified      Boolean   @default(false)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  isVerified      Boolean          @default(false)
+  verificationStatus ModerationStatus @default(APPROVED)
+  riskScore       Float            @default(0.0)
+  riskLevel       RiskLevel        @default(LOW)
+  riskReasons     Json?
+  verifiedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   products        Product[]
 
   @@index([userId])
+  @@index([verificationStatus])
 }
 
 model Category {
@@ -105,6 +141,20 @@ model Product {
   titleTranslations       Json?
   descriptionTranslations Json?
   tagTranslations         Json?
+
+  // Moderation fields
+  moderationStatus        ModerationStatus @default(APPROVED)
+  riskScore               Float            @default(0.0)
+  riskLevel               RiskLevel        @default(LOW)
+  moderationReasons       Json?
+  autoApproved            Boolean          @default(true)
+  moderatedAt             DateTime?
+
+  // Dataset provenance & product code
+  sourceId    String?  // original ID from source dataset (e.g. KK001, KAL001, P001)
+  sourceFile  String?  // name of the source dataset file
+  productCode String?  @unique // generated code e.g. KKRS001
+
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
@@ -118,6 +168,8 @@ model Product {
   @@index([artisanId])
   @@index([categoryId])
   @@index([status])
+  @@index([moderationStatus])
+  @@index([productCode])
 }
 
 model ProductImage {
@@ -139,6 +191,7 @@ model ProductEmbedding {
   product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   embeddingModel String
   dimensions     Int
+  taskType       String   @default("RETRIEVAL_DOCUMENT")
   vectorData     Float[]
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -188,6 +241,7 @@ model Order {
   shippingAmount  Decimal        @db.Decimal(10, 2)
   status          OrderStatus    @default(PENDING)
   shippingAddress String
+  expiresAt       DateTime?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -231,9 +285,88 @@ model Review {
   rating     Int
   comment    String
   isApproved Boolean  @default(true)
+
+  // Moderation fields
+  riskScore   Float     @default(0.0)
+  riskReasons Json?
+  reportCount Int       @default(0)
+
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
   @@unique([productId, customerId])
   @@index([productId])
+}
+
+model ModerationLog {
+  id          String     @id @default(uuid())
+  targetType  String     // 'PRODUCT' | 'ARTISAN' | 'REVIEW'
+  targetId    String
+  action      String     // 'AUTO_APPROVE' | 'FLAG_REVIEW' | 'ADMIN_APPROVE' | 'ADMIN_REJECT' | 'ADMIN_SUSPEND'
+  riskScore   Float      @default(0.0)
+  riskLevel   RiskLevel  @default(LOW)
+  reasons     Json?
+  decisionBy  String     // 'AI' | 'ADMIN' | 'RULE'
+  adminUserId String?
+  notes       String?
+  createdAt   DateTime   @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model ContentReport {
+  id             String    @id @default(uuid())
+  targetType     String    // 'PRODUCT' | 'ARTISAN' | 'REVIEW'
+  targetId       String
+  reporterUserId String
+  reporter       User      @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reason         String    // 'INAPPROPRIATE' | 'MISMATCH' | 'SCAM' | 'COPYRIGHT' | 'OTHER'
+  details        String?
+  status         String    @default("PENDING") // 'PENDING' | 'RESOLVED' | 'DISMISSED'
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([targetType, targetId])
+  @@index([status])
+  @@index([reporterUserId])
+}
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model AIUsage {
+  id               String   @id @default(uuid())
+  operation        String
+  model            String
+  promptTokens     Int      @default(0)
+  candidatesTokens Int      @default(0)
+  totalTokens      Int      @default(0)
+  costEstimate     Float    @default(0.0)
+  artisanId        String?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("ai_usages")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(GENERAL)
+  isRead    Boolean          @default(false)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
 }

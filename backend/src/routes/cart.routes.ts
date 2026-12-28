@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { Role } from '@prisma/client';
 import { authenticate } from '../middleware/auth.middleware.js';
+import { requireRole } from '../middleware/role.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import { addToCartSchema, updateCartItemSchema } from '../schemas/cart.schemas.js';
 import {
@@ -11,9 +13,13 @@ import {
 
 const router = Router();
 
-router.get('/', authenticate, getCart);
-router.post('/items', authenticate, validateRequest(addToCartSchema), addToCart);
-router.patch('/items/:itemId', authenticate, validateRequest(updateCartItemSchema), updateCartItem);
-router.delete('/items/:itemId', authenticate, removeCartItem);
+// Cart is strictly restricted to CUSTOMER role
+router.use(authenticate);
+router.use(requireRole(Role.CUSTOMER));
+
+router.get('/', getCart);
+router.post('/items', validateRequest(addToCartSchema), addToCart);
+router.patch('/items/:itemId', validateRequest(updateCartItemSchema), updateCartItem);
+router.delete('/items/:itemId', removeCartItem);
 
 export default router;

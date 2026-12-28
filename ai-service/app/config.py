@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _APP_DIR = Path(__file__).resolve().parent
@@ -21,13 +21,16 @@ class Settings(BaseSettings):
     # Official Google GenAI SDK (Pinned model version, no -latest aliases)
     LLM_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
     GEMINI_IMAGE_MODEL: str = "imagen-3.0-generate-002"
-    AI_TIMEOUT_SECONDS: int = 15
+    AI_TIMEOUT_SECONDS: int = 30
     
     # Multilingual Gemini Vector Embeddings
     EMBEDDING_MODEL_NAME: str = "gemini-embedding-001"
-    EMBEDDING_DIMENSIONS: int = 3072
+    EMBEDDING_DIMENSIONS: int = 768
+    LABOUR_RATE_INR: Optional[float] = None
+    INTERNAL_API_KEY: str = "kalakrit-internal-secret-2026"
+    PHOTO_MATCH_CONFIDENCE_THRESHOLD: Optional[float] = None
 
     model_config = SettingsConfigDict(
         env_file=_ENV_FILES,

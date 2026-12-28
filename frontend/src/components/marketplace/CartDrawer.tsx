@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Trash2, ShoppingBag, ArrowRight, CheckCircle2, ShieldAlert, CreditCard, Lock, Check, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Trash2, ShoppingBag, ArrowRight, CheckCircle2, ShieldAlert, CreditCard, Lock, Check, AlertTriangle, MapPin, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { api } from '../../services/api';
 import type { Product } from '../../services/api';
@@ -54,10 +54,52 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   );
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'razorpay' | 'confirmation'>('cart');
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
+  const [addressSearchQuery, setAddressSearchQuery] = useState('');
+  const [addressSuggestions, setAddressSuggestions] = useState<string[]>([]);
+  const [isSearchingAddress, setIsSearchingAddress] = useState(false);
+  const [showAddressDropdown, setShowAddressDropdown] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDemoPayment, setIsDemoPayment] = useState(false);
+  const [rates, setRates] = useState<{ gstRate: number; shippingFlatInr: number; shippingFreeThresholdInr: number } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      api.getPublicSettings().then((s) => {
+        if (s) setRates(s);
+      });
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!addressSearchQuery || addressSearchQuery.trim().length < 3) {
+      setAddressSuggestions([]);
+      setIsSearchingAddress(false);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setIsSearchingAddress(true);
+      try {
+        const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(addressSearchQuery)}&limit=5`);
+        if (res.ok) {
+          const data = await res.json();
+          const places = (data.features || []).map((f: any) => {
+            const p = f.properties || {};
+            const parts = [p.name, p.street, p.city, p.state, p.postcode, p.country].filter(Boolean);
+            return parts.join(', ');
+          }).filter((s: string) => s.length > 0);
+          setAddressSuggestions(places);
+          setShowAddressDropdown(true);
+        }
+      } catch {
+        setAddressSuggestions([]);
+      } finally {
+        setIsSearchingAddress(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [addressSearchQuery]);
 
   const t = translations[currentLanguage] || translations.en;
 
@@ -67,8 +109,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     (sum, item) => sum + Number(item.product.price) * item.quantity,
     0
   );
-  const tax = Math.round(subtotal * 0.05 * 100) / 100;
-  const shipping = subtotal >= 1000 || subtotal === 0 ? 0 : 100;
+  const tax = rates ? parseFloat((subtotal * rates.gstRate).toFixed(2)) : 0;
+  const shipping = rates ? ((subtotal >= rates.shippingFreeThresholdInr || subtotal === 0) ? 0 : rates.shippingFlatInr) : 0;
   const grandTotal = subtotal + tax + shipping;
 
   const handleProceedToRazorpay = () => {
@@ -89,7 +131,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         productId: i.product.id,
         quantity: i.quantity,
       }));
-      const res = await api.createOrder(orderPayload, shippingAddress);
+      const res = await api.createOrder(orderPayload, shippingAddress, paymentMethod.toUpperCase());
 
       if (!res.success || !res.data?.order) {
         setErrorMessage(res.error?.message || 'Checkout failed. Please check stock availability.');
@@ -451,14 +493,66 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                 {/* Shipping Address */}
                 {items.length > 0 && (
-                  <div className="pt-2">
+                  <div className="pt-2 relative">
                     <label className="block text-xs font-semibold text-craft-text uppercase tracking-wider mb-1">
                       {t.cart.deliveryAddress}
                     </label>
+                    <div className="relative mb-2">
+                      <MapPin className="w-4 h-4 text-craft-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={addressSearchQuery}
+                        onChange={(e) => {
+                          setAddressSearchQuery(e.target.value);
+                          setShowAddressDropdown(true);
+                        }}
+                        onFocus={() => {
+                          if (addressSuggestions.length > 0) setShowAddressDropdown(true);
+                        }}
+                        placeholder="Search city, area, pincode (e.g. Bengaluru, Indiranagar, 560038)..."
+                        className="w-full pl-9 pr-9 py-2 text-xs rounded-craft bg-white border border-craft-border focus:outline-none focus:border-craft-primary focus-ring"
+                      />
+                      {isSearchingAddress && (
+                        <Loader2 className="w-4 h-4 text-craft-primary animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                      )}
+
+                      {/* Autocomplete Suggestions Dropdown */}
+                      {showAddressDropdown && addressSearchQuery.trim().length >= 3 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-craft-border rounded-craft shadow-craft-md z-30 max-h-48 overflow-y-auto">
+                          {isSearchingAddress ? (
+                            <div className="p-3 text-center text-xs text-craft-text-muted flex items-center justify-center gap-2">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-craft-primary" />
+                              <span>Searching verified places...</span>
+                            </div>
+                          ) : addressSuggestions.length === 0 ? (
+                            <div className="p-3 text-center text-xs text-craft-text-muted">
+                              No matching locations found. You can enter your full address below.
+                            </div>
+                          ) : (
+                            addressSuggestions.map((suggestion, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => {
+                                  setShippingAddress(suggestion);
+                                  setAddressSearchQuery(suggestion);
+                                  setShowAddressDropdown(false);
+                                }}
+                                className="w-full text-left px-3 py-2 text-xs text-craft-text hover:bg-craft-subtle border-b border-craft-border/40 last:border-0 flex items-start gap-2"
+                              >
+                                <MapPin className="w-3.5 h-3.5 text-craft-primary shrink-0 mt-0.5" />
+                                <span className="line-clamp-2">{suggestion}</span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
                     <textarea
                       value={shippingAddress}
                       onChange={(e) => setShippingAddress(e.target.value)}
                       rows={2}
+                      placeholder="Detailed address: Flat/House No., Street, Landmark..."
                       className="w-full p-2.5 text-xs rounded-craft bg-white border border-craft-border focus:outline-none focus:border-craft-primary focus-ring"
                     />
                   </div>
@@ -488,8 +582,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 text-[11px] text-craft-text-muted bg-white/80 p-2.5 rounded-craft border border-craft-border">
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
-                    <span>Orders reserve authentic artisan inventory in PostgreSQL.</span>
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <span>Direct Artisan Guarantee • 100% Verified Authentic Handcrafted Products</span>
                   </div>
 
                   {!currentUser ? (
