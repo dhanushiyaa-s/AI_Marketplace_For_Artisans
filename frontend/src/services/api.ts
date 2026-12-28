@@ -496,13 +496,8 @@ export const api = {
     return res.json();
   },
 
-  async verifyRazorpayPayment(payload: {
-    orderId: string;
-    razorpayOrderId: string;
-    razorpayPaymentId: string;
-    razorpaySignature: string;
-  }) {
-    const res = await fetch(`${BACKEND_BASE}/orders/verify-razorpay`, {
+  async verifyCashfreePayment(payload: { orderId: string; cashfreeOrderId: string }) {
+    const res = await fetch(`${BACKEND_BASE}/orders/verify-cashfree`, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify(payload),
