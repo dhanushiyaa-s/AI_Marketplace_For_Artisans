@@ -446,6 +446,40 @@ async function main() {
     }
   }
 
+  // Generate missing Gemini embeddings for the seeded catalogue.
+  const aiServiceUrl = (process.env.AI_SERVICE_URL || "").replace(/\/$/, "");
+  const internalApiKey = process.env.INTERNAL_API_KEY || "";
+  if (!aiServiceUrl || !internalApiKey) {
+    throw new Error("AI_SERVICE_URL and INTERNAL_API_KEY are required for product embedding generation.");
+  }
+
+  const pending = await prisma.product.findMany({
+    where: { productCode: { startsWith: "KKRS" }, embedding: { is: null } },
+    include: { category: { select: { name: true } } },
+    orderBy: { productCode: "asc" },
+  });
+  let embedded = 0;
+  for (let offset = 0; offset < pending.length; offset += 5) {
+    const batch = pending.slice(offset, offset + 5);
+    const texts = batch.map((p) => `${p.title}. ${p.description}. Category: ${p.category.name}. Materials: ${p.materials.join(", ")}. Origin: ${p.originState}`);
+    const response = await fetch(`${aiServiceUrl}/api/v1/ai/embeddings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Internal-API-Key": internalApiKey },
+      body: JSON.stringify({ texts, task_type: "RETRIEVAL_DOCUMENT", dimensions: 768 }),
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!response.ok) throw new Error(`Embedding API failed (${response.status}): ${(await response.text()).slice(0, 500)}`);
+    const result = await response.json();
+    if (!Array.isArray(result.embeddings) || result.embeddings.length !== batch.length) throw new Error("Unexpected embedding response count.");
+    for (let i = 0; i < batch.length; i++) {
+      const vector = result.embeddings[i];
+      if (!Array.isArray(vector) || vector.length !== 768) throw new Error(`Invalid embedding dimensions for ${batch[i].productCode}.`);
+      await prisma.productEmbedding.create({ data: { productId: batch[i].id, embeddingModel: "gemini-embedding-001", dimensions: 768, taskType: "RETRIEVAL_DOCUMENT", vectorData: vector } });
+      embedded++;
+    }
+    console.log(`[KalaKrit AI] Embedded ${embedded}/${pending.length}`);
+  }
+  console.log(`[KalaKrit AI] Embeddings created=${embedded}; already indexed=${25 - pending.length}.`);
   console.log(`[KalaKrit seed] Complete. Categories=${categoryByName.size}, demo users=2${adminPassword ? " + admin" : ""}, products processed=${created}, images added=${imageCreated}.`);
   console.log("[KalaKrit seed] Existing non-demo users, orders, carts, reviews and unrelated products were not deleted.");
 }
