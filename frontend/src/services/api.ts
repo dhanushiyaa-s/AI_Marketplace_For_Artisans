@@ -343,15 +343,42 @@ export const api = {
   },
 
   async semanticSearch(query: string, products: Product[]) {
-    const res = await fetch(`${AI_BASE}/semantic-search`, {
+    // Use the deployed commerce backend: it generates a RETRIEVAL_QUERY
+    // embedding, ranks stored ProductEmbedding vectors, and asks Sahayak
+    // to return only product IDs from that ranked catalogue.
+    const res = await fetch(`${BACKEND_BASE}/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, products }),
+      headers: authHeaders(),
+      body: JSON.stringify({
+        message: query,
+        language: (localStorage.getItem('kalakrit_pref_lang') || 'en').slice(0, 2),
+        conversation_history: [],
+      }),
     });
-    if (!res.ok) {
-      throw new Error(`Gemini multilingual semantic search failed with status ${res.status}`);
+
+    const raw = await res.text();
+    let data: any;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      throw new Error(`Semantic search returned invalid JSON (HTTP ${res.status}).`);
     }
-    return await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error?.message || data?.detail || `Semantic search failed with status ${res.status}`);
+    }
+    if (!data) {
+      throw new Error('Semantic search returned an empty response.');
+    }
+
+    const ids: string[] = Array.isArray(data.product_ids) ? data.product_ids : [];
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const results = ids.map((id) => byId.get(id)).filter(Boolean) as Product[];
+    return {
+      success: true,
+      results,
+      reply: data.reply || '',
+      intent: null,
+    };
   },
 
   async createProduct(productData: {
