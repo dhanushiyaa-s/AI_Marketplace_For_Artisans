@@ -6,20 +6,15 @@ import type { Product } from '../../services/api';
 import { translations } from '../../translations/i18n';
 import type { AppLanguage } from '../../translations/i18n';
 
-const loadRazorpayCheckoutScript = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if (typeof window !== 'undefined' && (window as any).Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-};
+const loadCashfreeCheckoutScript = (): Promise<boolean> => new Promise((resolve) => {
+  if (typeof window !== 'undefined' && (window as any).Cashfree) return resolve(true);
+  const script = document.createElement('script');
+  script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+  script.async = true;
+  script.onload = () => resolve(Boolean((window as any).Cashfree));
+  script.onerror = () => resolve(false);
+  document.body.appendChild(script);
+});
 
 export interface LocalCartItem {
   product: Product;
@@ -52,8 +47,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [shippingAddress, setShippingAddress] = useState(
     'Heritage Quarter, 4th Cross, Indiranagar, Bengaluru, Karnataka 560038'
   );
-  const [checkoutStep, setCheckoutStep] = useState<'cart' | 'razorpay' | 'confirmation'>('cart');
-  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
+  const [checkoutStep, setCheckoutStep] = useState<'cart' | 'cashfree' | 'confirmation'>('cart');
+  const [paymentMethod, setPaymentMethod] = useState<'cashfree' | 'cod'>('cashfree');
   const [addressSearchQuery, setAddressSearchQuery] = useState('');
   const [addressSuggestions, setAddressSuggestions] = useState<string[]>([]);
   const [isSearchingAddress, setIsSearchingAddress] = useState(false);
@@ -113,13 +108,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const shipping = rates ? ((subtotal >= rates.shippingFreeThresholdInr || subtotal === 0) ? 0 : rates.shippingFlatInr) : 0;
   const grandTotal = subtotal + tax + shipping;
 
-  const handleProceedToRazorpay = () => {
+  const handleProceedToPayment = () => {
     if (items.length === 0) return;
     if (!currentUser) {
       if (onRequireLogin) onRequireLogin();
       return;
     }
-    setCheckoutStep('razorpay');
+    setCheckoutStep('cashfree');
   };
 
   const handleCompletePayment = async () => {
@@ -140,76 +135,51 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       }
 
       const order = res.data.order;
-      const razorpayData = res.data.razorpay;
+      const cashfreeData = res.data.cashfree;
 
-      // CASE A: Live or Test Razorpay gateway configured & user selected online payment
-      if (paymentMethod === 'razorpay' && razorpayData && razorpayData.keyId) {
+      // Cashfree hosted checkout. Payment success is confirmed only by the backend.
+      if (paymentMethod === 'cashfree' && cashfreeData?.paymentSessionId && cashfreeData?.orderId) {
         setIsDemoPayment(false);
-        const scriptLoaded = await loadRazorpayCheckoutScript();
+        const scriptLoaded = await loadCashfreeCheckoutScript();
         if (!scriptLoaded) {
-          setErrorMessage('Unable to load secure Razorpay gateway. Please check internet connection.');
+          setErrorMessage('Unable to load Cashfree secure checkout. Please check your internet connection.');
+          setIsSubmitting(false);
+          return;
+        }
+        const cashfree = (window as any).Cashfree({
+          mode: cashfreeData.environment === 'production' ? 'production' : 'sandbox',
+        });
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: cashfreeData.paymentSessionId,
+          redirectTarget: '_modal',
+        });
+        if (checkoutResult?.error) {
+          setErrorMessage(checkoutResult.error.message || t.cart.paymentFailed);
           setIsSubmitting(false);
           return;
         }
 
-        const options = {
-          key: razorpayData.keyId,
-          amount: razorpayData.amount,
-          currency: razorpayData.currency || 'INR',
-          name: 'KalaKrit',
-          description: `Authentic Craft Order #${order.id.substring(0, 8)}`,
-          order_id: razorpayData.orderId,
-          prefill: {
-            name: currentUser?.fullName || '',
-            email: currentUser?.email || '',
-            contact: '',
-          },
-          theme: {
-            color: '#c2410c',
-          },
-          modal: {
-            ondismiss: () => {
-              setIsSubmitting(false);
-              setErrorMessage(t.cart.paymentCancelled);
-            },
-          },
-          handler: async (response: {
-            razorpay_payment_id: string;
-            razorpay_order_id: string;
-            razorpay_signature: string;
-          }) => {
-            setIsSubmitting(true);
-            try {
-              const verifyRes = await api.verifyRazorpayPayment({
-                orderId: order.id,
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              });
-
-              if (verifyRes.success && verifyRes.data?.order) {
-                setConfirmedOrderId(order.id);
-                setCheckoutStep('confirmation');
-                onOrderSuccess(order.id);
-              } else {
-                setErrorMessage(verifyRes.error?.message || t.cart.paymentFailed);
-              }
-            } catch (vErr: any) {
-              setErrorMessage(vErr?.message || t.cart.paymentFailed);
-            } finally {
-              setIsSubmitting(false);
-            }
-          },
-        };
-
-        const rzp = new (window as any).Razorpay(options);
-        rzp.on('payment.failed', (resp: any) => {
-          setErrorMessage(`${t.cart.paymentFailed}: ${resp.error?.description || resp.error?.reason || ''}`);
-          setIsSubmitting(false);
-        });
-        rzp.open();
+        // Cashfree can finish its modal asynchronously; ask our server to verify
+        // the payment against Cashfree's server-to-server Payments API.
+        let verifyRes: any = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          verifyRes = await api.verifyCashfreePayment({
+            orderId: order.id,
+            cashfreeOrderId: cashfreeData.orderId,
+          });
+          if (verifyRes.success && verifyRes.data?.order) break;
+          if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        if (verifyRes?.success && verifyRes.data?.order) {
+          setConfirmedOrderId(order.id);
+          setCheckoutStep('confirmation');
+          onOrderSuccess(order.id);
+        } else {
+          setErrorMessage(verifyRes?.error?.message || 'Payment is not confirmed yet. Check your order history before retrying.');
+        }
+        setIsSubmitting(false);
       } else {
-        // CASE B: Keys absent (or COD selected) - Demo Payment Mode
+        // COD, or explicitly configured non-production demo mode.
         setIsDemoPayment(Boolean(res.data?.isDemo));
         setConfirmedOrderId(order.id);
         setCheckoutStep('confirmation');
@@ -237,8 +207,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-craft-primary" />
               <h2 className="font-serif text-lg font-bold text-craft-text">
-                {checkoutStep === 'razorpay'
-                  ? 'Razorpay Secure Checkout'
+                {checkoutStep === 'cashfree'
+                  ? 'Cashfree Secure Checkout'
                   : checkoutStep === 'confirmation'
                   ? 'Order Confirmed'
                   : t.cart.title}
@@ -292,8 +262,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span className="font-semibold text-craft-primary">
                     {isDemoPayment
                       ? 'Demo Recorded'
-                      : paymentMethod === 'razorpay'
-                      ? 'Razorpay Verified'
+                      : paymentMethod === 'cashfree'
+                      ? 'Cashfree Verified'
                       : 'Cash on Delivery'}
                   </span>
                 </div>
@@ -329,7 +299,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <span className="text-[10px] uppercase font-bold tracking-wider text-blue-200 block">
                       Powered by
                     </span>
-                    <strong className="text-base font-bold tracking-tight">Razorpay Gateway</strong>
+                    <strong className="text-base font-bold tracking-tight">Cashfree Payments</strong>
                   </div>
                   <Lock className="w-5 h-5 text-blue-300" />
                 </div>
@@ -346,7 +316,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </label>
 
                   <div
-                    onClick={() => setPaymentMethod('razorpay')}
+                    onClick={() => setPaymentMethod('cashfree')}
                     className={`p-3.5 rounded-craft border transition-all cursor-pointer flex items-center justify-between ${
                       paymentMethod === 'razorpay'
                         ? 'border-craft-primary bg-craft-primary-light shadow-craft-xs'
@@ -357,7 +327,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       <CreditCard className="w-5 h-5 text-craft-primary" />
                       <div>
                         <strong className="text-xs font-bold text-craft-text block">UPI / NetBanking / Cards</strong>
-                        <span className="text-[11px] text-craft-text-muted">Instant direct artisan transfer</span>
+                        <span className="text-[11px] text-craft-text-muted">Secure sandbox checkout</span>
                       </div>
                     </div>
                     {paymentMethod === 'razorpay' && <Check className="w-4 h-4 text-craft-primary" />}
