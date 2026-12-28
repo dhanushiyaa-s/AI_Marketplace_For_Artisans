@@ -330,7 +330,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <span className="text-[11px] text-craft-text-muted">Secure sandbox checkout</span>
                       </div>
                     </div>
-                    {paymentMethod === 'razorpay' && <Check className="w-4 h-4 text-craft-primary" />}
+                    {paymentMethod === 'cashfree' && <Check className="w-4 h-4 text-craft-primary" />}
                   </div>
 
                   <div
