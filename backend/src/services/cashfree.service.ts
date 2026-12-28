@@ -47,7 +47,7 @@ export interface CashfreeOrderResponse {
 export interface CashfreePayment {
   cf_payment_id: string | number;
   payment_status: string;
-  payment_message?: string;
+  payment_message?: string;\n  order_id?: string;\n  payment_amount?: number;
 }
 
 export const createCashfreeOrder = async (input: {
