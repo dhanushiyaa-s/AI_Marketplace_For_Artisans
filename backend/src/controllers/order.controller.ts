@@ -376,7 +376,7 @@ export const verifyCashfreePayment = async (req: Request, res: Response, next: N
       throw new AppError('Cashfree order does not match this KalaKrit order', 400);
     }
     const payments = await getCashfreePayments(cashfreeOrderId);
-    const successful = payments.find((p) => p.payment_status === 'SUCCESS');
+    const successful = payments.find((p) => p.payment_status === 'SUCCESS' && (!p.order_id || p.order_id === cashfreeOrderId) && Number(p.payment_amount) === Number(order.totalAmount));
     if (!successful) {
       const failed = payments.some((p) => ['FAILED', 'USER_DROPPED', 'CANCELLED'].includes(p.payment_status));
       if (failed) {
