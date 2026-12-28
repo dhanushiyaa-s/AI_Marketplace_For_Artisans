@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { PrismaClient, Prisma, ProductStatus, OrderStatus, NotificationType } from '@prisma/client';
 import { AppError } from '../middleware/error.middleware.js';
-import { createRazorpayOrder, verifyPaymentSignature } from '../services/razorpay.service.js';
+import { createCashfreeOrder, getCashfreePayments } from '../services/cashfree.service.js';
 import { config } from '../config/index.js';
 import { getFloatSetting } from '../services/settings.service.js';
 import { NotificationService } from '../services/notification.service.js';
@@ -94,7 +94,7 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
         : new Prisma.Decimal(flatShippingFee);
       const totalAmount = subtotalSum.add(taxAmount).add(shippingAmount);
 
-      const isRazorpayConfigured = Boolean(config.razorpay.keyId && config.razorpay.keySecret);
+      const isCashfreeConfigured = Boolean(config.cashfree.clientId && config.cashfree.clientSecret);
       const ttlMinutes = config.orderExpiryTtlMinutes || 15;
       const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
@@ -112,12 +112,12 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
           amount: totalAmount,
           status: 'PENDING',
         };
-      } else if (isRazorpayConfigured) {
+      } else if (isCashfreeConfigured) {
         orderStatus = OrderStatus.PENDING_PAYMENT;
         orderExpiresAt = expiresAt;
         paymentData = {
-          provider: 'RAZORPAY',
-          transactionRef: `RZP-PENDING-${Date.now()}`,
+          provider: 'CASHFREE',
+          transactionRef: `CF-PENDING-${Date.now()}`,
           amount: totalAmount,
           status: 'PENDING',
         };
@@ -133,7 +133,7 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
         };
       } else {
         if (config.env === 'production') {
-          throw new AppError('Payment gateway configuration is missing in production.', 500);
+          throw new AppError('Cashfree payment gateway configuration is missing in production.', 500);
         } else {
           throw new AppError(
             'Payment gateway not configured and demo payments are disabled. Set ALLOW_DEMO_PAYMENTS=true for development.',
@@ -197,52 +197,42 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       return createdOrder;
     });
 
-    let razorpayDetails: any = null;
-    const isRazorpayConfigured = Boolean(config.razorpay.keyId && config.razorpay.keySecret);
+    let cashfreeDetails: any = null;
+    const isCashfreeConfigured = Boolean(config.cashfree.clientId && config.cashfree.clientSecret);
 
-    // ONLY initialize Razorpay if payment method is NOT Cash on Delivery
-    if (!isCod && isRazorpayConfigured) {
+    if (!isCod && isCashfreeConfigured) {
       try {
-        const receipt = `rcpt_${order.id.replace(/-/g, '').substring(0, 30)}`;
-        const rzpOrder = await createRazorpayOrder(
-          Number(order.totalAmount),
-          receipt,
-          {
-            orderId: order.id,
-            customerId: order.customerId,
-          }
-        );
-        razorpayDetails = {
-          orderId: rzpOrder.id,
-          amount: rzpOrder.amount,
-          currency: rzpOrder.currency,
-          keyId: config.razorpay.keyId,
+        const frontendOrigin = config.clientOrigin.replace(/\/$/, '');
+        const cashfreeOrder = await createCashfreeOrder({
+          orderId: order.id,
+          amount: Number(order.totalAmount),
+          customerId: order.customerId,
+          customerName: req.user?.fullName || 'KalaKrit Customer',
+          customerEmail: req.user?.email || '',
+          customerPhone: req.user?.phone || null,
+          returnUrl: `${frontendOrigin}/?payment=return&order_id={order_id}`,
+        });
+        await prisma.paymentRecord.update({
+          where: { orderId: order.id },
+          data: { transactionRef: cashfreeOrder.order_id, provider: 'CASHFREE' },
+        });
+        cashfreeDetails = {
+          orderId: cashfreeOrder.order_id,
+          paymentSessionId: cashfreeOrder.payment_session_id,
+          environment: config.cashfree.env === 'production' ? 'production' : 'sandbox',
         };
       } catch (err: any) {
-        const errorDesc =
-          err?.error?.description ||
-          err?.description ||
-          err?.message ||
-          'Payment gateway initialization failure';
-        console.error('[Razorpay] Gateway order creation failure:', errorDesc);
-
-        // Immediate compensation: restore reserved inventory and cancel stranded order
+        console.error('[Cashfree] Order creation failed:', err?.message || err);
         try {
           await prisma.$transaction(async (tx) => {
             await restoreOrderStock(tx, order.id);
-            await tx.order.update({
-              where: { id: order.id },
-              data: {
-                status: 'CANCELLED',
-                expiresAt: null,
-              },
-            });
+            await tx.order.update({ where: { id: order.id }, data: { status: 'CANCELLED', expiresAt: null } });
+            await tx.paymentRecord.updateMany({ where: { orderId: order.id }, data: { status: 'FAILED' } });
           });
         } catch (compensationErr: any) {
-          console.error('[Order Compensation] Rollback failed after gateway error:', compensationErr?.message || compensationErr);
+          console.error('[Order Compensation] Rollback failed after Cashfree error:', compensationErr?.message || compensationErr);
         }
-
-        throw new AppError(`Failed to initialize Razorpay payment order: ${errorDesc}`, 502);
+        throw new AppError(`Failed to initialize Cashfree payment: ${err?.message || 'Gateway error'}`, 502);
       }
     }
 
@@ -272,9 +262,9 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       success: true,
       data: {
         order,
-        razorpay: razorpayDetails,
+        cashfree: cashfreeDetails,
         isCod,
-        isDemo: !isCod && !isRazorpayConfigured,
+        isDemo: !isCod && !isCashfreeConfigured,
       },
     });
   } catch (error) {
@@ -369,103 +359,45 @@ export const getOrderById = async (req: Request, res: Response, next: NextFuncti
   }
 };
 
-export const verifyRazorpayPayment = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const verifyCashfreePayment = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = req.user?.userId;
-    if (!userId) {
-      throw new AppError('Authentication required to verify payment', 401);
+    if (!userId) throw new AppError('Authentication required to verify payment', 401);
+    const { orderId, cashfreeOrderId } = req.body as { orderId: string; cashfreeOrderId: string };
+    const order = await prisma.order.findUnique({ where: { id: orderId }, include: { payment: true } });
+    if (!order) throw new AppError('Order not found', 404);
+    if (order.customerId !== userId && req.user?.role !== 'ADMIN') throw new AppError('Unauthorized access to order', 403);
+    if (!order.payment || order.payment.provider !== 'CASHFREE' || order.payment.transactionRef !== cashfreeOrderId) {
+      throw new AppError('Cashfree order does not match this KalaKrit order', 400);
     }
-
-    const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
-
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { payment: true },
-    });
-
-    if (!order) {
-      throw new AppError('Order not found', 404);
-    }
-
-    if (order.customerId !== userId && req.user?.role !== 'ADMIN') {
-      throw new AppError('Unauthorized access to order', 403);
-    }
-
-    const isValid = verifyPaymentSignature(
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature
-    );
-
-    if (!isValid) {
-      // Record failed transaction attempt and restore reserved stock
-      await prisma.$transaction(async (tx) => {
-        await restoreOrderStock(tx, orderId);
-        await tx.order.update({
-          where: { id: orderId },
-          data: { status: 'CANCELLED', expiresAt: null },
+    const payments = await getCashfreePayments(cashfreeOrderId);
+    const successful = payments.find((p) => p.payment_status === 'SUCCESS');
+    if (!successful) {
+      const failed = payments.some((p) => ['FAILED', 'USER_DROPPED', 'CANCELLED'].includes(p.payment_status));
+      if (failed) {
+        await prisma.$transaction(async (tx) => {
+          await restoreOrderStock(tx, orderId);
+          await tx.order.update({ where: { id: orderId }, data: { status: 'CANCELLED', expiresAt: null } });
+          await tx.paymentRecord.update({ where: { orderId }, data: { status: 'FAILED' } });
         });
-        if (order.payment) {
-          await tx.paymentRecord.update({
-            where: { id: order.payment.id },
-            data: {
-              status: 'FAILED',
-              transactionRef: razorpayPaymentId,
-            },
-          });
-        }
-      });
-      throw new AppError('Invalid payment signature verification failed', 400);
+      }
+      throw new AppError('Cashfree has not confirmed a successful payment yet.', 400);
     }
-
-    // Update payment record to SUCCESS and order to CONFIRMED inside existing prisma.$transaction
     const updatedOrder = await prisma.$transaction(async (tx) => {
-      return await tx.order.update({
+      const current = await tx.order.findUnique({ where: { id: orderId } });
+      if (!current || current.status === 'CANCELLED') throw new AppError('This order has expired or been cancelled.', 400);
+      return tx.order.update({
         where: { id: orderId },
         data: {
           status: 'CONFIRMED',
           expiresAt: null,
-          payment: {
-            upsert: {
-              create: {
-                provider: 'RAZORPAY',
-                transactionRef: razorpayPaymentId,
-                amount: order.totalAmount,
-                status: 'SUCCESS',
-              },
-              update: {
-                provider: 'RAZORPAY',
-                transactionRef: razorpayPaymentId,
-                status: 'SUCCESS',
-              },
-            },
-          },
+          payment: { update: { provider: 'CASHFREE', transactionRef: String(successful.cf_payment_id), status: 'SUCCESS' } },
         },
-        include: {
-          payment: true,
-          items: {
-            include: {
-              product: true,
-            },
-          },
-        },
+        include: { payment: true, items: { include: { product: true } } },
       });
     });
-
-    res.json({
-      success: true,
-      message: 'Razorpay payment verified successfully',
-      data: {
-        order: updatedOrder,
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
+    res.json({ success: true, message: 'Cashfree payment verified successfully', data: { order: updatedOrder } });
+  } catch (error) { next(error); }
 };
 
 /**
