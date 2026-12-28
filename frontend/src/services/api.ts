@@ -326,6 +326,10 @@ export const api = {
   async getProducts(params?: { category?: string; search?: string }) {
     try {
       const query = new URLSearchParams();
+      // Load the complete curated catalogue (up to the backend's 50-item cap).
+      // Semantic search ranks across all published products, so its returned IDs
+      // must be mappable even when products are beyond the default first 12.
+      query.append('limit', '50');
       if (params?.category) query.append('category', params.category);
       if (params?.search) query.append('search', params.search);
       const res = await fetch(`${BACKEND_BASE}/products?${query.toString()}`);
