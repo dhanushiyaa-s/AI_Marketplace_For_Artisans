@@ -23,9 +23,10 @@ export const config = {
     apiSecret: process.env.CLOUDINARY_API_SECRET || '',
   },
   aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
-  razorpay: {
-    keyId: process.env.RAZORPAY_KEY_ID || '',
-    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  cashfree: {
+    clientId: process.env.CASHFREE_CLIENT_ID || '',
+    clientSecret: process.env.CASHFREE_CLIENT_SECRET || '',
+    env: (process.env.CASHFREE_ENV || 'sandbox').toLowerCase(),
   },
   allowDemoPayments: process.env.ALLOW_DEMO_PAYMENTS === 'true',
   orderExpiryTtlMinutes: parseInt(process.env.ORDER_EXPIRY_TTL_MINUTES || '15', 10),
