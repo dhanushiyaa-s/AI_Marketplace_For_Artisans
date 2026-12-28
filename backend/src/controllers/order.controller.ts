@@ -203,13 +203,18 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
     if (!isCod && isCashfreeConfigured) {
       try {
         const frontendOrigin = config.clientOrigin.replace(/\/$/, '');
+        const customer = await prisma.user.findUnique({
+          where: { id: order.customerId },
+          select: { fullName: true, email: true, phone: true },
+        });
+        if (!customer) throw new AppError('Customer account not found', 404);
         const cashfreeOrder = await createCashfreeOrder({
           orderId: order.id,
           amount: Number(order.totalAmount),
           customerId: order.customerId,
-          customerName: req.user?.fullName || 'KalaKrit Customer',
-          customerEmail: req.user?.email || '',
-          customerPhone: req.user?.phone || null,
+          customerName: customer.fullName,
+          customerEmail: customer.email,
+          customerPhone: customer.phone,
           returnUrl: `${frontendOrigin}/?payment=return&order_id={order_id}`,
         });
         await prisma.paymentRecord.update({
