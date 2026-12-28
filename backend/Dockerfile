@@ -32,4 +32,4 @@ EXPOSE 5000
 
 COPY prisma/seed-production.cjs ./prisma/seed-production.cjs
 
-CMD ["sh", "-c", "npx prisma db push && node prisma/seed-production.cjs && node dist/server.js"]
+CMD ["sh", "-c", "npx prisma db push && node dist/server.js"]
