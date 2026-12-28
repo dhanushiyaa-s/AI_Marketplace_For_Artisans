@@ -289,11 +289,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 {t.cart.continueExploring}
               </Button>
             </div>
-          ) : checkoutStep === 'razorpay' ? (
-            /* STEP 2: Razorpay Payment Simulation Step */
+          ) : checkoutStep === 'cashfree' ? (
+            /* STEP 2: Cashfree Hosted Checkout Step */
             <div className="p-6 flex-1 flex flex-col justify-between space-y-6 animate-in fade-in duration-200">
               <div className="space-y-4">
-                {/* Razorpay Brand Bar */}
+                {/* Cashfree Brand Bar */}
                 <div className="bg-blue-900 text-white p-4 rounded-craft flex items-center justify-between shadow-craft-sm">
                   <div>
                     <span className="text-[10px] uppercase font-bold tracking-wider text-blue-200 block">
@@ -318,7 +318,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <div
                     onClick={() => setPaymentMethod('cashfree')}
                     className={`p-3.5 rounded-craft border transition-all cursor-pointer flex items-center justify-between ${
-                      paymentMethod === 'razorpay'
+                      paymentMethod === 'cashfree'
                         ? 'border-craft-primary bg-craft-primary-light shadow-craft-xs'
                         : 'border-craft-border bg-white hover:bg-craft-subtle'
                     }`}
@@ -529,7 +529,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
               </div>
 
-              {/* Order Summary Breakdown & Razorpay Step Trigger */}
+              {/* Order Summary Breakdown & Cashfree Step Trigger */}
               {items.length > 0 && (
                 <div className="p-4 sm:p-5 bg-craft-bg border-t border-craft-border space-y-3">
                   <div className="space-y-1.5 text-xs">
@@ -575,7 +575,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       variant="primary"
                       size="lg"
                       className="w-full justify-center shadow-craft-sm text-sm"
-                      onClick={handleProceedToRazorpay}
+                      onClick={handleProceedToPayment}
                     >
                       {t.cart.confirmOrder} <ArrowRight className="w-4 h-4 ml-1.5" />
                     </Button>
