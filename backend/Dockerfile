@@ -30,4 +30,6 @@ COPY --from=builder /app/dist ./dist
 
 EXPOSE 5000
 
-CMD ["sh", "-c", "npx prisma db push && node dist/server.js"]
+COPY prisma/seed-production.cjs ./prisma/seed-production.cjs
+
+CMD ["sh", "-c", "npx prisma db push && node prisma/seed-production.cjs && node dist/server.js"]
