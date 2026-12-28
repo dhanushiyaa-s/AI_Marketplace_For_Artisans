@@ -13,9 +13,7 @@ export const createOrderSchema = z.object({
   paymentMethod: z.enum(['COD', 'cod', 'CASHFREE', 'cashfree']).optional(),
 });
 
-export const verifyRazorpayPaymentSchema = z.object({
+export const verifyCashfreePaymentSchema = z.object({
   orderId: z.string().uuid('Valid order ID is required'),
-  razorpayOrderId: z.string().min(1, 'Razorpay order ID is required'),
-  razorpayPaymentId: z.string().min(1, 'Razorpay payment ID is required'),
-  razorpaySignature: z.string().min(1, 'Razorpay signature is required'),
+  cashfreeOrderId: z.string().min(1, 'Cashfree order ID is required'),
 });
