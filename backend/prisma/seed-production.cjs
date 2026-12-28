@@ -301,17 +301,18 @@ function slugify(value) {
 
 async function ensureDemoUser({ email, fullName, role, password }) {
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing && existing.role !== role) {
-    throw new Error(`Demo account ${email} exists with unexpected role ${existing.role}; refusing to change its role.`);
+  if (existing) {
+    if (existing.role !== role) {
+      throw new Error(`Demo account ${email} exists with unexpected role ${existing.role}; refusing to change its role.`);
+    }
+    // Never reset or modify an existing account's password or profile.
+    return existing;
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await prisma.user.upsert({
-    where: { email },
-    update: { passwordHash, isActive: true },
-    create: { email, fullName, role, passwordHash, isActive: true },
+  return prisma.user.create({
+    data: { email, fullName, role, passwordHash, isActive: true },
   });
-  return user;
 }
 
 async function main() {
@@ -394,6 +395,10 @@ async function main() {
     if (!categoryId) throw new Error(`Missing category for ${item.title}`);
 
     const slug = `${slugify(item.title)}-${productCode.toLowerCase()}`;
+    const existingProductCode = await prisma.product.findUnique({ where: { productCode } });
+    if (existingProductCode && existingProductCode.title !== item.title) {
+      throw new Error(`Product code collision for ${productCode}; refusing to modify an unrelated product.`);
+    }
     const product = await prisma.product.upsert({
       where: { productCode },
       update: {
