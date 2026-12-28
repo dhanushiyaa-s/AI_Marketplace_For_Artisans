@@ -34,7 +34,7 @@ router.post(
   authenticate,
   requireRole(Role.CUSTOMER),
   validateRequest(verifyCashfreePaymentSchema),
-  verifyRazorpayPayment
+  verifyCashfreePayment
 );
 router.post('/expire-stale', requireAdminOrInternalKey, expireStaleOrders);
 router.post('/:id/cancel', authenticate, requireRole(Role.CUSTOMER), cancelOrder);
