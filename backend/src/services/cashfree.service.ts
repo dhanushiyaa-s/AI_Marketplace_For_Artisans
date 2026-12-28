@@ -59,7 +59,7 @@ export const createCashfreeOrder = async (input: {
   customerPhone?: string | null;
   returnUrl: string;
 }): Promise<CashfreeOrderResponse> => {
-  const phone = (input.customerPhone || '').replace(/\\D/g, '').slice(-10) || '9999999999';
+  const phone = (input.customerPhone || '').replace(/\D/g, '').slice(-10) || '9999999999';
   return cashfreeRequest<CashfreeOrderResponse>('/orders', {
     method: 'POST',
     body: JSON.stringify({
