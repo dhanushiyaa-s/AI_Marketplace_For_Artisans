@@ -116,14 +116,25 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
       quick_replies: string[];
     };
 
-    // Post-filter to ensure only retrieved in-stock IDs are recommended
+    // Only allow IDs from the semantically ranked, in-stock catalogue.
     const allowed = new Set(topProducts.map((p) => p.id));
-    result.product_ids = (result.product_ids || []).filter((id) => allowed.has(id));
+    const safeModelIds = (result.product_ids || []).filter((id) => allowed.has(id));
+
+    // Do not discard valid semantic matches just because the chat model
+    // returned an empty/invalid product_ids list. The ranked candidates are
+    // already selected by Gemini query embeddings + cosine similarity.
+    const recommendedIds = safeModelIds.length > 0
+      ? safeModelIds
+      : topProducts.map((product) => product.id);
+
+    console.log(
+      `[Sahayak retrieval] candidates=${scoredProducts.length}, returned=${recommendedIds.length}, modelSelected=${safeModelIds.length}`
+    );
 
     res.status(200).json({
       reply: result.reply,
-      product_ids: result.product_ids,
-      quick_replies: result.quick_replies,
+      product_ids: recommendedIds,
+      quick_replies: result.quick_replies || [],
     });
   } catch (error) {
     next(error);
