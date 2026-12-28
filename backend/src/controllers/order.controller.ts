@@ -15,7 +15,7 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       throw new AppError('Authentication required to place an order', 401);
     }
 
-    const { items, shippingAddress, paymentMethod = 'RAZORPAY' } = req.body as {
+    const { items, shippingAddress, paymentMethod = 'CASHFREE' } = req.body as {
       items: { productId: string; quantity: number }[];
       shippingAddress: string;
       paymentMethod?: string;
