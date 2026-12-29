@@ -358,11 +358,7 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
     // after the artisan approves Gemini's product identification.
     if (!description.trim()) {
       const approvedTitle = (title || visionSuggestion.suggestedTitle || '').trim();
-      const approvedCategory = (
-        categoryMap.find((entry) =>
-          entry.match.some((term) => (visionSuggestion.categoryGuess || '').toLowerCase().includes(term))
-        )?.value || visionSuggestion.categoryGuess || broadCategory || 'Handicrafts'
-      );
+      const approvedCategory = (broadCategory || visionSuggestion.categoryGuess || 'Handicrafts').trim();
       if (approvedTitle) {
         const approvedMaterials = Array.from(new Set([...materials, ...(visionSuggestion.suggestedMaterials || [])]));
         const materialText = approvedMaterials.length ? ` Materials suggested from the photo: ${approvedMaterials.join(', ')}.` : '';
