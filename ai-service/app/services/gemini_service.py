@@ -1171,7 +1171,7 @@ def enhance_craft_notes(
         "provider": "fallback",
         "is_ai_generated": False
     }
-    cache_key = ai_cache.create_key("enhance_craft_notes_v2", {
+    cache_key = ai_cache.create_key("enhance_craft_notes_v3", {
         "notes": clean_notes, "language": input_language
     })
     cached = ai_cache.get(cache_key)
@@ -1218,12 +1218,25 @@ Rules: preserve the artisan's meaning; do not invent materials, origin, heritage
         }
 
     try:
-        result = _executor.submit(_call_gemini).result(timeout=settings.AI_TIMEOUT_SECONDS)
-        ai_cache.set(cache_key, result)
-        return result
+        # Translation is a critical artisan workflow. Allow a longer request
+        # window than the general AI default (Render cold starts / transient
+        # Gemini latency can exceed the previous 30-second limit).
+        request_timeout = max(int(settings.AI_TIMEOUT_SECONDS), 90)
+        result = _executor.submit(_call_gemini).result(timeout=request_timeout)
+        # Cache only verified Gemini output. Never cache the echo fallback,
+        # otherwise a transient timeout poisons retries for the full cache TTL.
+        if result.get("is_ai_generated") and result.get("translated_text") and result.get("enhanced_text"):
+            ai_cache.set(cache_key, result)
+            return result
+        raise RuntimeError("Gemini did not return a verified translation and enhancement.")
+    except FuturesTimeoutError as exc:
+        logger.error(
+            "Craft notes Gemini request timed out after %ss; fallback will NOT be cached.",
+            request_timeout,
+        )
+        return fallback
     except Exception as exc:
-        logger.warning(f"Craft notes translation/enhancement fallback: {exc}")
-        ai_cache.set(cache_key, fallback)
+        logger.exception("Craft notes Gemini translation/enhancement failed; fallback will NOT be cached: %s", exc)
         return fallback
 
 def stage_a_preflight(
