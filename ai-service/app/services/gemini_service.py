@@ -81,6 +81,7 @@ def _fallback_enhance_description(
 
     return {
         "title": craft_title,
+        "description": (raw_notes.strip() or f"{craft_title} is a distinctive {cat} piece with a design-led appeal."),
         "story": story,
         "highlights": highlights,
         "provider": "gemini",
@@ -140,11 +141,11 @@ Origin State: {origin_state}
 Artisan Raw Notes: {raw_notes}
 Language: {language}
 
-Enhance the artisan's description into an evocative, respectful, authentic story.
+Create a catchy short product description and a separate fuller craft story.
 Guidelines:
-1. Emphasize the artisan's the product's visible design and the artisan's stated process.
-2. Mention materials only when explicitly supplied by the artisan; never call them sustainable or organic unless stated.
-3. Respect all provided product facts ({origin_state}, {craft_title}, {materials_str}). Do NOT invent unrelated attributes.
+1. Use only facts explicitly supplied in the title, category, materials, origin state and artisan notes.
+2. Never invent heritage, years of experience, handmade status, sustainability, organic materials, certifications, regional history or techniques.
+3. If artisan notes are empty, describe only the named product/category and neutral design appeal.
 4. Output strict JSON with:
    "title": An evocative product title honoring {craft_title}
    "story": A 2-3 paragraph narrative describing the heritage and craftsmanship
@@ -162,15 +163,17 @@ Guidelines:
             raise RuntimeError("Gemini returned an empty response.")
 
         data = json.loads(response.text)
-        story = data.get("story", "").strip()
+        story = str(data.get("story", "")).strip()
+        description = str(data.get("description", "")).strip()
         title = data.get("title", craft_title).strip()
         highlights = data.get("highlights", [])
 
-        if not story:
-            raise RuntimeError("Gemini did not return a valid story.")
+        if not story or not description:
+            raise RuntimeError("Gemini did not return a valid description and story.")
 
         return {
             "title": title or craft_title,
+            "description": description,
             "story": story,
             "highlights": highlights if isinstance(highlights, list) and len(highlights) >= 3 else [
                 f"Handcrafted in {origin_state}",
