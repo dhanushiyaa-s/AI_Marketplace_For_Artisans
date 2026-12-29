@@ -41,15 +41,15 @@ def _fallback_enhance_description(
     origin_state: str,
     language: str
 ) -> Dict[str, Any]:
-    mat_str = ", ".join(materials) if materials else "authentic regional materials"
+    mat_str = ", ".join(materials) if materials else "materials stated by the artisan"
     state = origin_state or "India"
     cat = category or "traditional handicraft"
 
     if language == "kn":
         story = (
-            f"{state}ದ ಶ್ರೀಮಂತ ಸಾಂಸ್ಕೃತಿಕ ಪರಂಪರೆಯಲ್ಲಿ ಬೇರೂರಿರುವ ಈ {craft_title}, ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳ ತಲೆಮಾರುಗಳ ಪರಿಶ್ರಮದ ಸಂಕೇತವಾಗಿದೆ. "
-            f"ನೈಸರ್ಗಿಕ {mat_str} ಬಳಸಿ, ಸಾಂಪ್ರದಾಯಿಕ ಕೌಶಲ್ಯದಿಂದ ಕೈಯಿಂದಲೇ ನಿರ್ಮಿಸಲಾದ ಈ ಕಲಾಕೃತಿ ಪರಿಸರಸ್ನೇಹಿ ಮತ್ತು ವಿಶಿಷ್ಟವಾಗಿದೆ. "
-            f"ಪ್ರತಿಯೊಂದು ಕಲಾಕೃತಿಯು ಗ್ರಾಮೀಣ ಕುಶಲಕರ್ಮಿಗಳ ಜೀವನೋಪಾಯವನ್ನು ಗೌರವಿಸುತ್ತದೆ ಮತ್ತು ಕಲೆಯ ಸಂಸ್ಕೃತಿಯನ್ನು ಕಾಪಾಡುತ್ತದೆ."
+            f"{craft_title} ಒಂದು ವಿಶಿಷ್ಟ {cat} ಕೈಮಗ್ಗ/ಕರಕುಶಲ ಉತ್ಪನ್ನವಾಗಿದೆ. "
+            f"{raw_notes.strip()} "
+            f"ಇದರ ವಿನ್ಯಾಸ ನಿಮ್ಮ ಸಂಗ್ರಹಕ್ಕೆ ಅರ್ಥಪೂರ್ಣ ಸೇರ್ಪಡೆಯಾಗಬಹುದು."
         )
         highlights = [
             f"{state}ದಲ್ಲಿ ಸ್ಥಳೀಯ ಕುಶಲಕರ್ಮಿಗಳಿಂದ ಕೈಯಿಂದ ನಿರ್ಮಿತ",
@@ -58,9 +58,9 @@ def _fallback_enhance_description(
         ]
     elif language == "hi":
         story = (
-            f"{state} की समृद्ध सांस्कृतिक विरासत में रची-बसी यह {craft_title}, हमारे पारंपरिक कारीगरों की पीढ़ियों पुरानी कला का प्रतीक है। "
-            f"प्राकृतिक {mat_str} के उपयोग से हस्तनिर्मित यह कलाकृति पर्यावरण के अनुकूल और प्रामाणिक है। "
-            f"यह रचना न केवल भारतीय शिल्प को सजीव रखती है, बल्कि ग्रामीण कारीगरों के आत्मनिर्भर जीवन का आधार भी है।"
+            f"{craft_title} एक विशिष्ट {cat} हस्तशिल्प उत्पाद है। "
+            f"{raw_notes.strip()} "
+            f"इसका डिज़ाइन आपके संग्रह में एक सुंदर जोड़ हो सकता है।"
         )
         highlights = [
             f"{state} के सिद्धहस्त कारीगरों द्वारा हस्तनिर्मित",
@@ -69,9 +69,9 @@ def _fallback_enhance_description(
         ]
     else:
         story = (
-            f"Rooted in the timeless artisan heritage of {state}, this authentic {craft_title} reflects generations of meticulous manual craftsmanship. "
-            f"Hand-hewn using sustainable and organic {mat_str}, each piece carries the distinct touch and cultural memory of master makers.\n\n"
-            f"Every contour and finish celebrates traditional {cat} techniques, bringing ethical Indian craftsmanship directly into contemporary spaces while sustaining rural artisan lineages."
+            f"Meet the {craft_title}, a distinctive {cat} creation. "
+            f"{raw_notes.strip()}\n\n"
+            f"Its design makes a thoughtful addition to your collection. Details are based on the artisan's description."
         )
         highlights = [
             f"Handcrafted by generational artisans in {state}",
@@ -131,7 +131,7 @@ def enhance_craft_description(
 
     def _call_gemini() -> Dict[str, Any]:
         client = get_client()
-        materials_str = ", ".join(materials) if materials else "authentic regional materials"
+        materials_str = ", ".join(materials) if materials else "materials stated by the artisan"
         prompt = f"""You are a master cultural archivist and copywriter for KalaKrit, an ethical marketplace supporting Indian rural artisans.
 Craft Title: {craft_title}
 Category: {category}
@@ -142,8 +142,8 @@ Language: {language}
 
 Enhance the artisan's description into an evocative, respectful, authentic story.
 Guidelines:
-1. Emphasize the artisan's generational heritage and hand-hewn precision.
-2. Highlight the sustainable and organic nature of {materials_str}.
+1. Emphasize the artisan's the product's visible design and the artisan's stated process.
+2. Mention materials only when explicitly supplied by the artisan; never call them sustainable or organic unless stated.
 3. Respect all provided product facts ({origin_state}, {craft_title}, {materials_str}). Do NOT invent unrelated attributes.
 4. Output strict JSON with:
    "title": An evocative product title honoring {craft_title}
@@ -499,7 +499,7 @@ def estimate_pricing(
         # Cost-plus base with 20% to 40% complexity margin
         min_p = round(max(settings.LABOUR_RATE_INR, cost_plus_base * 1.20), 0)
         max_p = round(max(min_p + 100.0, cost_plus_base * 1.40), 0)
-        mat_str = ", ".join(materials) if materials else "authentic regional materials"
+        mat_str = ", ".join(materials) if materials else "materials stated by the artisan"
         reasons = {
             "kn": f"{crafting_hours} ಗಂಟೆಗಳ ಕೈಕೆಲಸ ಮತ್ತು {mat_str} ಸಾಮಗ್ರಿ ವೆಚ್ಚದ ಆಧಾರದ ಮೇಲೆ ಶಿಫಾರಸು ಮಾಡಿದ ಬೆಲೆ ಶ್ರೇಣಿ ₹{min_p:.0f} - ₹{max_p:.0f}.",
             "hi": f"{crafting_hours} घंटे के हस्तशिल्प श्रम और {mat_str} की लागत के आधार पर अनुमानित सीमा ₹{min_p:.0f} - ₹{max_p:.0f} है।",
