@@ -36,6 +36,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   const [categories, setCategories] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(selectedCategorySlug || 'all');
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
+  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (selectedCategorySlug !== undefined) {
@@ -69,6 +70,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         ...fetchedCats,
       ]);
       setProducts(fetchedProducts);
+      setFailedImageIds(new Set());
       if (getToken()) {
         api.getWishlist()
           .then((items) => setWishlistIds(new Set(items.map((i) => i.productId))))
@@ -343,6 +345,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 price={Number(prod.price)}
                 stockQuantity={prod.stockQuantity}
                 imageUrl={prod.images?.[0]?.imageUrl}
+                onImageError={(id) => setFailedImageIds((current) => new Set(current).add(id))}
                 isSample={prod.isSample}
                 isWishlisted={wishlistIds.has(prod.id)}
                 userRole={currentUser?.role}
