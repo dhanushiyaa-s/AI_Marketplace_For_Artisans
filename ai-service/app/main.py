@@ -30,7 +30,18 @@ class SecurityAndRateLimitMiddleware(BaseHTTPMiddleware):
         # Enforced if header provided, or strictly required in production
         api_key = request.headers.get("X-Internal-API-Key")
         expected_key = settings.INTERNAL_API_KEY
-        if expected_key:
+        # Artisan-facing notes translation is intentionally public: the browser
+        # cannot safely hold the internal service secret. Keep it rate-limited below.
+        public_ai_paths = {
+            "/api/v1/ai/enhance-craft-notes",
+            "/api/v1/ai/ai/enhance-craft-notes",
+            "/api/v1/enhance-craft-notes",
+            "/api/v1/ai/enhance-description",
+            "/api/v1/ai/ai/enhance-description",
+            "/api/v1/enhance-description",
+        }
+        is_public_ai_request = request.method == "POST" and path in public_ai_paths
+        if expected_key and not is_public_ai_request:
             if api_key and api_key != expected_key:
                 return JSONResponse(
                     status_code=status.HTTP_401_UNAUTHORIZED,
