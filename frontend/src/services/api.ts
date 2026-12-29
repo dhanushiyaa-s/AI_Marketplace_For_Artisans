@@ -1,5 +1,10 @@
 const BACKEND_BASE = (import.meta as any).env?.VITE_BACKEND_URL || '/api';
-const AI_BASE = (import.meta as any).env?.VITE_AI_URL || '/ai-api';
+const RAW_AI_BASE = String((import.meta as any).env?.VITE_AI_URL || '/ai-api').replace(/\/+$/, '');
+// Production FastAPI routes are mounted below /api/v1. The local Vite proxy
+// already adds that prefix for /ai-api, so only normalize absolute service URLs.
+const AI_BASE = /^https?:\/\//i.test(RAW_AI_BASE)
+  ? (RAW_AI_BASE.endsWith('/api/v1') ? RAW_AI_BASE : `${RAW_AI_BASE}/api/v1`)
+  : RAW_AI_BASE;
 
 export interface User {
   id: string;
