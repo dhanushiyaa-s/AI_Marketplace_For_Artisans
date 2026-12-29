@@ -97,60 +97,26 @@ export const createProduct = async (req: Request, res: Response, next: NextFunct
     let initialImageUrl = req.body.imageUrl;
     let initialPublicId = `img-${Date.now()}`;
 
-    // If an imageBase64 is provided directly (e.g. from local file or canvas preview), persist to Cloudinary or local disk
+    // Production images must be stored in durable public object storage.
     if (req.body.imageBase64 && typeof req.body.imageBase64 === 'string') {
+      if (!config.cloudinary.cloudName || !config.cloudinary.apiKey || !config.cloudinary.apiSecret) {
+        res.status(503).json({ success: false, error: { message: 'Product image storage is not configured. Please configure Cloudinary before uploading products.', statusCode: 503 } });
+        return;
+      }
       try {
         const cleanBase64 = req.body.imageBase64.includes('base64,')
           ? req.body.imageBase64.split('base64,')[1]
           : req.body.imageBase64;
         const imgBuffer = Buffer.from(cleanBase64, 'base64');
-
-        const saveToLocalDisk = () => {
-          const uploadsDir = path.resolve(process.cwd(), 'uploads');
-          if (!fs.existsSync(uploadsDir)) {
-            fs.mkdirSync(uploadsDir, { recursive: true });
-          }
-          const filename = `product-${slug}-${Date.now()}.jpg`;
-          const filePath = path.join(uploadsDir, filename);
-          fs.writeFileSync(filePath, imgBuffer);
-          return {
-            url: `http://localhost:5000/uploads/${filename}`,
-            publicId: `local-${filename}`,
-          };
-        };
-
-        if (config.cloudinary.cloudName && config.cloudinary.apiKey && config.cloudinary.apiSecret) {
-          try {
-            const uploaded = await uploadImageBuffer(imgBuffer);
-            initialImageUrl = uploaded.url;
-            initialPublicId = uploaded.publicId;
-          } catch (cloudErr) {
-            console.warn('Cloudinary upload failed, falling back to local storage:', cloudErr);
-            const local = saveToLocalDisk();
-            initialImageUrl = local.url;
-            initialPublicId = local.publicId;
-          }
-        } else {
-          const local = saveToLocalDisk();
-          initialImageUrl = local.url;
-          initialPublicId = local.publicId;
-        }
+        const uploaded = await uploadImageBuffer(imgBuffer);
+        initialImageUrl = uploaded.url;
+        initialPublicId = uploaded.publicId;
       } catch (saveErr) {
-        console.warn('Failed to save imageBase64 to disk/cloud:', saveErr);
+        console.error('Product image upload failed:', saveErr);
+        res.status(502).json({ success: false, error: { message: 'Product image could not be saved to Cloudinary. Please retry the upload.', statusCode: 502 } });
+        return;
       }
     }
-
-    // Automated Trust & Safety Pre-moderation
-    const modResult = await ModerationService.evaluateProduct({
-      title: req.body.title,
-      description: req.body.description || '',
-      categoryName: category.name,
-      materials: req.body.materials || [],
-      originState: req.body.originState || '',
-      imageUrl: initialImageUrl,
-      imageBase64: req.body.imageBase64,
-      artisanId: artisanProfile.id,
-    });
 
     const product = await prisma.product.create({
       data: {
@@ -614,36 +580,19 @@ export const uploadProductImage = async (req: Request, res: Response, next: Next
     let url: string;
     let publicId: string;
 
-    const saveToDisk = () => {
-      const uploadsDir = path.resolve(process.cwd(), 'uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      const ext = path.extname(req.file!.originalname) || '.jpg';
-      const filename = `product-${product.id}-${Date.now()}${ext}`;
-      const filePath = path.join(uploadsDir, filename);
-      fs.writeFileSync(filePath, req.file!.buffer);
-      return {
-        url: `http://localhost:5000/uploads/${filename}`,
-        publicId: `local-${filename}`,
-      };
-    };
+    if (!config.cloudinary.cloudName || !config.cloudinary.apiKey || !config.cloudinary.apiSecret) {
+      res.status(503).json({ success: false, error: { message: 'Product image storage is not configured. Please configure Cloudinary before uploading products.', statusCode: 503 } });
+      return;
+    }
 
-    if (config.cloudinary.cloudName && config.cloudinary.apiKey && config.cloudinary.apiSecret) {
-      try {
-        const uploaded = await uploadImageBuffer(req.file.buffer);
-        url = uploaded.url;
-        publicId = uploaded.publicId;
-      } catch (cloudErr) {
-        console.warn('Cloudinary unreachable, falling back to local persistent disk storage:', cloudErr);
-        const local = saveToDisk();
-        url = local.url;
-        publicId = local.publicId;
-      }
-    } else {
-      const local = saveToDisk();
-      url = local.url;
-      publicId = local.publicId;
+    try {
+      const uploaded = await uploadImageBuffer(req.file.buffer);
+      url = uploaded.url;
+      publicId = uploaded.publicId;
+    } catch (cloudErr) {
+      console.error('Cloudinary upload failed:', cloudErr);
+      res.status(502).json({ success: false, error: { message: 'Product image could not be saved to Cloudinary. Please retry the upload.', statusCode: 502 } });
+      return;
     }
 
     const isFirstImage = product.images.length === 0;
