@@ -307,7 +307,7 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleApproveVisionSuggestion = () => {
+  const handleApproveVisionSuggestion = async () => {
     if (visionSuggestion.categoryGuess) {
       const guess = visionSuggestion.categoryGuess.toLowerCase();
       const categoryMap: Array<{ match: string[]; value: string }> = [
@@ -353,6 +353,30 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
       setTitle(visionSuggestion.suggestedTitle);
     }
     setVisionSuggestion((prev) => ({ ...prev, status: 'approved' }));
+
+    // Generate a short, factual starter description from the approved AI title/category.
+    // Never overwrite notes the artisan has already entered.
+    if (!description.trim()) {
+      const approvedTitle = visionSuggestion.suggestedTitle || title;
+      const approvedCategory = broadCategory || visionSuggestion.categoryGuess || 'Handicrafts';
+      if (approvedTitle.trim()) {
+        try {
+          const generated = await api.enhanceDescription({
+            raw_notes: '',
+            craft_title: approvedTitle,
+            category: approvedCategory,
+            materials,
+            origin_state: originState,
+            language: currentLanguage,
+          });
+          if (generated?.description && !description.trim()) {
+            setDescription(generated.description);
+          }
+        } catch (error) {
+          console.warn('Starter product description could not be generated:', error);
+        }
+      }
+    }
   };
 
   const handlePhotoSelected = (file: File) => {
