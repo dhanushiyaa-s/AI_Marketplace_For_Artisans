@@ -305,8 +305,25 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
 
   const handleApproveVisionSuggestion = () => {
     if (visionSuggestion.categoryGuess) {
-      setBroadCategory(visionSuggestion.categoryGuess);
-      const matched = categories.find((c: any) => c.slug === visionSuggestion.categoryGuess || c.name.toLowerCase() === visionSuggestion.categoryGuess?.toLowerCase());
+      const guess = visionSuggestion.categoryGuess.toLowerCase();
+      const categoryMap: Array<{ match: string[]; value: string }> = [
+        { match: ['figurine', 'sculpture', 'statue', 'idol', 'tribal figure'], value: 'Sculptures & Figurines' },
+        { match: ['resin decor', 'decorative', 'wall hanging', 'showpiece'], value: 'Home Decor' },
+        { match: ['toy', 'doll', 'plaything'], value: 'Toys & Games' },
+        { match: ['painting', 'folk art', 'tribal art'], value: 'Paintings & Art' },
+        { match: ['jewellery', 'jewelry', 'ornament'], value: 'Jewellery & Accessories' },
+        { match: ['pottery', 'ceramic', 'terracotta'], value: 'Pottery & Ceramics' },
+        { match: ['textile', 'embroidery', 'weaving', 'fabric'], value: 'Textiles & Embroidery' },
+        { match: ['wood', 'woodcraft', 'lacquer'], value: 'Woodcraft' },
+        { match: ['bag', 'pouch', 'leather', 'jute'], value: 'Bags & Accessories' },
+        { match: ['kitchen', 'dining', 'vessel', 'cookware'], value: 'Kitchen & Dining' },
+      ];
+      const mapped = categoryMap.find((entry) => entry.match.some((term) => guess.includes(term)));
+      if (mapped) setBroadCategory(mapped.value);
+      if (!craftTradition.trim()) setCraftTradition(visionSuggestion.categoryGuess);
+      const matched = categories.find((item: any) =>
+        item.slug === guess || item.name.toLowerCase() === guess
+      );
       if (matched) setCategoryId(matched.id);
     }
     if (visionSuggestion.suggestedTitle && !title) {
