@@ -296,7 +296,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
       {/* Products Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5 items-stretch">
           {Array.from({ length: 8 }).map((_, idx) => (
             <ProductCard
               key={idx}
@@ -324,7 +324,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5 items-stretch">
           {filteredProducts.map((prod) => (
             <div key={prod.id} className="relative flex flex-col">
               {prod.match_reasons && prod.match_reasons.length > 0 && (
