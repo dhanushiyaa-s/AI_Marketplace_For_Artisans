@@ -58,12 +58,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   },
 }) => {
   const [wishlisted, setWishlisted] = useState(initialWishlisted);
+  const [imageFailed, setImageFailed] = useState(false);
   const isOutOfStock = stockQuantity <= 0;
   const isArtisanOrAdmin = userRole === 'ARTISAN' || userRole === 'ADMIN';
 
   if (isLoading) {
     return <ProductCardSkeleton />;
   }
+
+  // Do not show broken-image cards in the customer catalogue.
+  if (!imageUrl || imageFailed) return null;
 
   const handleHeartClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -76,23 +80,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     <div className="group bg-white rounded-craft border border-craft-border shadow-craft-sm hover:shadow-craft-md transition-all duration-300 flex flex-col overflow-hidden hover:border-craft-gold/60 focus-within:ring-2 focus-within:ring-craft-primary">
       {/* Image-First Container with 4:3 Aspect Ratio and Hover Zoom */}
       <div className="relative aspect-[4/3] w-full bg-craft-subtle overflow-hidden flex items-center justify-center">
-        {imageUrl ? (
-          <img
-            src={imageUrl}
-            alt={title}
-            loading="lazy"
-            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center p-6 text-center space-y-2">
-            <div className="w-12 h-12 rounded-full bg-craft-gold-light border border-craft-gold/40 flex items-center justify-center shadow-craft-sm">
-              <span className="font-serif text-lg font-bold text-yellow-900">कला</span>
-            </div>
-            <span className="text-[11px] font-semibold text-craft-text-muted uppercase tracking-wider">
-              Authentic Indian Craft
-            </span>
-          </div>
-        )}
+        <img
+          src={imageUrl}
+          alt={title}
+          loading="lazy"
+          onError={() => setImageFailed(true)}
+          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
+        />
 
         {/* Heritage & Stock Badges */}
         <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 z-10 pointer-events-none">
