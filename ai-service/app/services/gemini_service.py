@@ -147,9 +147,9 @@ Guidelines:
 2. Never invent heritage, years of experience, handmade status, sustainability, organic materials, certifications, regional history or techniques.
 3. If artisan notes are empty, describe only the named product/category and neutral design appeal.
 4. Output strict JSON with:
-   "title": An evocative product title honoring {craft_title}
-   "story": A 2-3 paragraph narrative describing the heritage and craftsmanship
-   "highlights": An array of 3-5 authentic bullet points about the craft and care
+   "title": A clear product title based on {craft_title}
+   "description": A catchy 2-3 sentence product listing description\n   "story": A fuller two-paragraph narrative using only supplied facts
+   "highlights": 3-5 concise factual bullet points
 """
         response = client.models.generate_content(
             model=settings.GEMINI_MODEL,
@@ -620,7 +620,7 @@ Origin State: {origin_state}
 Artisan Raw Notes: {raw_notes}
 Primary Artisan Dialect: {artisan_language}
 
-Generate an evocative, culturally authentic craft listing simultaneously translated into English (en), Kannada (kn), and Hindi (hi).
+Generate a clear, appealing and factual craft listing simultaneously in English (en), Kannada (kn), and Hindi (hi). Do not invent heritage, artisan experience, materials, origin, techniques, sustainability or certification. Use only supplied notes and fields.
 Output strict JSON with:
 {{
   "translations": {{
@@ -630,7 +630,7 @@ Output strict JSON with:
   }},
   "tags": ["Tag1", "Tag2", "Tag3", "Tag4"]
 }}
-Ensure the Kannada and Hindi text use native script (ಕನ್ನಡ and देवनागरी) with rich traditional cultural idioms.
+Ensure Kannada and Hindi use native scripts and preserve the same factual meaning without adding claims.
 """
         res = client.models.generate_content(
             model=settings.GEMINI_MODEL,
