@@ -7,6 +7,7 @@ import {
   updateProduct,
   deleteProduct,
   uploadProductImage,
+  proxyProductVisionCheck,
 } from '../controllers/product.controller.js';
 import {
   createProductReview,
@@ -38,6 +39,8 @@ router.get('/', getProducts);
 router.get('/:id', getProductById);
 
 // Artisan product management
+router.post('/vision-check', authenticate, requireRole(Role.ARTISAN), proxyProductVisionCheck);
+
 router.post(
   '/',
   authenticate,
