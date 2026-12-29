@@ -777,10 +777,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      throw new Error(`Multilingual elevation failed with status ${res.status}`);
-    }
-    return await res.json();
+    const body = await res.text();
+    if (!res.ok) throw new Error(`Multilingual elevation failed (${res.status}): ${body.slice(0, 240)}`);
+    if (!body.trim()) throw new Error('AI story service returned an empty response. Please retry.');
+    try { return JSON.parse(body); } catch { throw new Error('AI story service returned an incomplete response. Please retry.'); }
   },
 
   async enhanceArtisanBio(payload: { bio: string; input_language?: string }) {
@@ -813,10 +813,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      throw new Error(`Craft notes enhancement failed with status ${res.status}`);
-    }
-    return await res.json();
+    const body = await res.text();
+    if (!res.ok) throw new Error(`Craft notes enhancement failed (${res.status}): ${body.slice(0, 240)}`);
+    if (!body.trim()) throw new Error('AI translation service returned an empty response. Your notes are safe; please retry.');
+    try { return JSON.parse(body); } catch { throw new Error('AI translation service returned an incomplete response. Your notes are safe; please retry.'); }
   },
 
   // Admin Endpoints
