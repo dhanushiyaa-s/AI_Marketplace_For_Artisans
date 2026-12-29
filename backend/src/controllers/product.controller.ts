@@ -253,6 +253,9 @@ export const getProducts = async (req: Request, res: Response, next: NextFunctio
     const where: any = {
       status: ProductStatus.PUBLISHED,
       moderationStatus: ModerationStatus.APPROVED,
+      // Public catalogue only: keep products that have at least one non-empty image URL.
+      // Records remain in the database and remain accessible to their artisan/admin.
+      images: { some: { imageUrl: { not: '' } } },
     };
 
     if (category) {
