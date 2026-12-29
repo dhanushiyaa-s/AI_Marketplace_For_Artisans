@@ -831,7 +831,7 @@ export const api = {
     // The AI app mounts its router under both /api/v1 and /api/v1/ai.
     // Try both registered route shapes because older Render deployments may
     // still expose the alternate prefix while a deploy is rolling out.
-    const base = AI_BASE.replace(/\\/+$/, '');
+    const base = AI_BASE.replace(/\/+$/, '');
     const candidates = [
       `${base}/ai/enhance-craft-notes`,
       `${base}/ai/ai/enhance-craft-notes`,
