@@ -33,6 +33,7 @@ class EnhanceDescriptionRequest(BaseModel):
 class EnhanceDescriptionResponse(BaseModel):
     success: bool = True
     title: str
+    description: str = ""
     story: str
     highlights: List[str]
     provider: str
@@ -161,6 +162,7 @@ def api_enhance_description(req: EnhanceDescriptionRequest):
         return EnhanceDescriptionResponse(
             success=True,
             title=result["title"],
+            description=result.get("description", result["story"]),
             story=result["story"],
             highlights=result["highlights"],
             provider=result["provider"],
