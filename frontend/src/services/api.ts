@@ -772,15 +772,30 @@ export const api = {
     origin_state?: string;
     artisan_language?: string;
   }) {
-    const res = await fetch(`${AI_BASE}/ai/multilingual-elevation`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.text();
-    if (!res.ok) throw new Error(`Multilingual elevation failed (${res.status}): ${body.slice(0, 240)}`);
-    if (!body.trim()) throw new Error('AI story service returned an empty response. Please retry.');
-    try { return JSON.parse(body); } catch { throw new Error('AI story service returned an incomplete response. Please retry.'); }
+    const requestBody = JSON.stringify(payload);
+    let lastError: Error | null = null;
+    // Render Free instances may be waking from sleep; retry one empty/transient response.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await fetch(`${AI_BASE}/ai/multilingual-elevation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+        });
+        const body = await res.text();
+        if (!res.ok) throw new Error(`Multilingual elevation failed (${res.status}): ${body.slice(0, 240)}`);
+        if (!body.trim()) throw new Error('AI story service returned an empty response.');
+        const parsed = JSON.parse(body);
+        if (!parsed?.translations?.en || !parsed?.translations?.kn || !parsed?.translations?.hi) {
+          throw new Error('AI story service returned incomplete language content.');
+        }
+        return parsed;
+      } catch (error: any) {
+        lastError = error instanceof Error ? error : new Error('AI story generation failed.');
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+    throw new Error(`${lastError?.message || 'AI story generation failed.'} Your product details are preserved; please retry.`);
   },
 
   async enhanceArtisanBio(payload: { bio: string; input_language?: string }) {
