@@ -66,6 +66,7 @@ export const ProductInfoSection: React.FC<ProductInfoSectionProps> = ({
   t,
 }) => {
   const [newMaterialInput, setNewMaterialInput] = useState('');
+  const [customCategoryMode, setCustomCategoryMode] = useState(false);
 
   // Active voice recording field: 'title' | 'technique' | 'notes' | null
   const [recordingField, setRecordingField] = useState<'title' | 'technique' | 'notes' | null>(null);
@@ -358,19 +359,32 @@ export const ProductInfoSection: React.FC<ProductInfoSectionProps> = ({
             <span>{t.studio.broadCategory || 'Broad Product Category'} *</span>
           </label>
           <select
-            value={broadCategory}
-            onChange={(e) => setBroadCategory(e.target.value)}
+            value={customCategoryMode ? '__custom__' : broadCategory}
+            onChange={(e) => {
+              const value = e.target.value;
+              setCustomCategoryMode(value === '__custom__');
+              if (value !== '__custom__') setBroadCategory(value);
+              else setBroadCategory('');
+            }}
             className="w-full px-3 py-2 text-xs rounded-craft border border-craft-border bg-white text-craft-text focus-ring font-medium"
           >
             <option value="">Select broad category...</option>
             {BROAD_CATEGORIES.map((cat) => (
-              <option key={cat.slug} value={cat.name}>
-                {cat.name}
-              </option>
+              <option key={cat.slug} value={cat.name}>{cat.name}</option>
             ))}
+            <option value="__custom__">＋ Suggest a new category...</option>
           </select>
+          {customCategoryMode && (
+            <input
+              type="text"
+              value={broadCategory}
+              onChange={(e) => setBroadCategory(e.target.value)}
+              placeholder="Enter a new category for review..."
+              className="w-full mt-2 px-3 py-2 text-xs rounded-craft border border-craft-border bg-white text-craft-text focus-ring"
+            />
+          )}
           <span className="text-[10px] text-craft-text-muted block">
-            Structured classification independent of origin
+            Choose an existing category or suggest a new one for review.
           </span>
         </div>
 
@@ -417,18 +431,19 @@ export const ProductInfoSection: React.FC<ProductInfoSectionProps> = ({
             <MapPin className="w-3.5 h-3.5 text-craft-secondary" />
             <span>{t.studio.originRegion || 'Region / State of Origin'} *</span>
           </label>
-          <select
+          <input
+            type="text"
             value={originState}
             onChange={(e) => setOriginState(e.target.value)}
+            placeholder="Enter state / UT / region..."
+            list="origin-states-list"
             className="w-full px-3 py-2 text-xs rounded-craft border border-craft-border bg-white text-craft-text focus-ring font-medium"
-          >
-            <option value="">Select State / UT...</option>
-            {INDIAN_STATES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+          />
+          <datalist id="origin-states-list">
+            {INDIAN_STATES.map((st) => <option key={st} value={st} />)}
+            {['Arunachal Pradesh', 'Delhi', 'Goa', 'Haryana', 'Jharkhand', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Sikkim', 'Tripura', 'Andaman & Nicobar Islands', 'Chandigarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Lakshadweep', 'Ladakh', 'Puducherry'].map((st) => <option key={st} value={st} />)}
+          </datalist>
+          <span className="text-[10px] text-craft-text-muted">Select a suggestion or type a state, UT, or region.</span>
         </div>
 
         {/* 5. Crafting Technique with Voice Input */}
