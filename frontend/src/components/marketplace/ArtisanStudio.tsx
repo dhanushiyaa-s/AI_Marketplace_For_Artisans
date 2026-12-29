@@ -354,12 +354,21 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
     }
     setVisionSuggestion((prev) => ({ ...prev, status: 'approved' }));
 
-    // Generate a short, factual starter description from the approved AI title/category.
-    // Never overwrite notes the artisan has already entered.
+    // Fill the listing description immediately so the field is never left blank
+    // after the artisan approves Gemini's product identification.
     if (!description.trim()) {
-      const approvedTitle = visionSuggestion.suggestedTitle || title;
-      const approvedCategory = broadCategory || visionSuggestion.categoryGuess || 'Handicrafts';
-      if (approvedTitle.trim()) {
+      const approvedTitle = (visionSuggestion.suggestedTitle || title || '').trim();
+      const approvedCategory = (
+        categoryMap.find((entry) =>
+          entry.match.some((term) => (visionSuggestion.categoryGuess || '').toLowerCase().includes(term))
+        )?.value || visionSuggestion.categoryGuess || broadCategory || 'Handicrafts'
+      );
+      if (approvedTitle) {
+        const materialText = materials.length ? ` Made with ${materials.join(', ')}.` : '';
+        const safeStarter = `${approvedTitle} is a ${approvedCategory.toLowerCase()} piece. Add the artisan's process, material details and unique features here.${materialText}`;
+        setDescription(safeStarter);
+
+        // Replace the starter with Gemini's polished copy only when a valid result arrives.
         try {
           const generated = await api.enhanceDescription({
             raw_notes: '',
@@ -369,11 +378,11 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
             origin_state: originState,
             language: currentLanguage,
           });
-          if (generated?.description && !description.trim()) {
-            setDescription(generated.description);
+          if (generated?.description?.trim()) {
+            setDescription((current) => current === safeStarter ? generated.description : current);
           }
         } catch (error) {
-          console.warn('Starter product description could not be generated:', error);
+          console.warn('Gemini description enhancement unavailable; keeping editable starter copy.', error);
         }
       }
     }
