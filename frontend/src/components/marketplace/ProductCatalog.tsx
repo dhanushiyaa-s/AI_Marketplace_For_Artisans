@@ -179,7 +179,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     const hasUsableImageUrl = Array.isArray(p.images) &&
       p.images.some((image) => typeof image.imageUrl === 'string' && image.imageUrl.trim().length > 0);
 
-    return matchesCategory && matchesSearch && hasUsableImageUrl;
+    return matchesCategory && matchesSearch && hasUsableImageUrl && !failedImageIds.has(p.id);
   });
 
   return (
