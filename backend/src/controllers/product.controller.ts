@@ -19,6 +19,39 @@ const generateSlug = (title: string): string => {
   return `${base}-${Date.now().toString(36)}`;
 };
 
+export const proxyProductVisionCheck = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!req.user || req.user.role !== Role.ARTISAN) {
+      res.status(403).json({ success: false, error: { message: 'Only artisans can request product vision analysis.', statusCode: 403 } });
+      return;
+    }
+    const { image_base64, language = 'en', title = '' } = req.body || {};
+    if (typeof image_base64 !== 'string' || !image_base64) {
+      res.status(400).json({ success: false, error: { message: 'A product image is required.', statusCode: 400 } });
+      return;
+    }
+    const response = await fetch(`${config.aiServiceUrl.replace(/\\/$/, '')}/api/v1/ai/quality-check`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-API-Key': config.internalApiKey,
+      },
+      body: JSON.stringify({ image_base64, language, title }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const raw = await response.text();
+    let data: any;
+    try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+    if (!response.ok) {
+      res.status(response.status).json({ success: false, error: { message: data.detail || data.message || 'AI vision analysis failed.', statusCode: response.status } });
+      return;
+    }
+    res.status(200).json(data);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createProduct = async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!req.user) {
