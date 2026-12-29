@@ -318,11 +318,21 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
         { match: ['bag', 'pouch', 'leather', 'jute'], value: 'Bags & Accessories' },
         { match: ['kitchen', 'dining', 'vessel', 'cookware'], value: 'Kitchen & Dining' },
       ];
-      const mapped = categoryMap.find((entry) => entry.match.some((term) => guess.includes(term)));
+      const suggestedTitle = (visionSuggestion.suggestedTitle || '').toLowerCase();
+      const mapped = categoryMap.find((entry) =>
+        entry.match.some((term) => guess.includes(term) || suggestedTitle.includes(term))
+      );
+      // Resin figurines and similar sculptural objects belong in Sculptures & Figurines,
+      // while the AI's more specific material/craft label remains the craft tradition.
       if (mapped) setBroadCategory(mapped.value);
+      else if (guess.includes('resin')) setBroadCategory('Home Decor');
       if (!craftTradition.trim()) setCraftTradition(visionSuggestion.categoryGuess);
+      const normalizedGuess = guess.replace(/[-_]/g, ' ').trim();
       const matched = categories.find((item: any) =>
-        item.slug === guess || item.name.toLowerCase() === guess
+        item.slug === guess ||
+        item.name.toLowerCase() === normalizedGuess ||
+        item.name.toLowerCase().includes(normalizedGuess) ||
+        normalizedGuess.includes(item.name.toLowerCase())
       );
       if (matched) setCategoryId(matched.id);
     }
