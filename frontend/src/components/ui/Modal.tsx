@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -46,10 +47,12 @@ export const Modal: React.FC<ModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal((
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -69,7 +72,7 @@ export const Modal: React.FC<ModalProps> = ({
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
             role="dialog"
             aria-modal="true"
-            className={`relative bg-white rounded-craft border border-craft-border shadow-craft-lg w-full ${maxWidthClasses[maxWidth]} max-h-[90vh] flex flex-col overflow-hidden z-10`}
+            className={`relative bg-white rounded-craft border border-craft-border shadow-craft-lg w-full ${maxWidthClasses[maxWidth]} max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] flex flex-col overflow-hidden z-10 my-auto`}
           >
             {/* Header */}
             {(title || showCloseButton) && (
@@ -105,5 +108,5 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
       )}
     </AnimatePresence>
-  );
+  ), document.body);
 };
