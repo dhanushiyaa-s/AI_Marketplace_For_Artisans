@@ -39,6 +39,8 @@ class SecurityAndRateLimitMiddleware(BaseHTTPMiddleware):
             "/api/v1/ai/enhance-description",
             "/api/v1/ai/ai/enhance-description",
             "/api/v1/enhance-description",
+            "/api/v1/ai/multilingual-elevation",
+            "/api/v1/multilingual-elevation",
         }
         is_public_ai_request = request.method == "POST" and path in public_ai_paths
         if expected_key and not is_public_ai_request:
