@@ -1150,38 +1150,78 @@ def enhance_craft_notes(
     notes: str,
     input_language: Optional[str] = None
 ) -> Dict[str, Any]:
-    """
-    Translates and enhances artisan craft notes / product description into English.
-    Strictly zero-fabrication: Never invents years of experience, lineage, materials, or claims.
-    """
+    """Translate artisan notes faithfully and polish them without adding unsupported claims."""
     clean_notes = (notes or "").strip()
     if not clean_notes:
         return {
-            "detected_language": "English",
-            "detected_language_code": "en",
-            "original_text": "",
-            "translated_text": "",
-            "enhanced_text": "",
-            "provider": "fallback",
-            "is_ai_generated": False
+            "detected_language": "English", "detected_language_code": "en",
+            "original_text": "", "translated_text": "", "enhanced_text": "",
+            "provider": "fallback", "is_ai_generated": False
         }
 
-    # Leverage the bio/narrative zero-fabrication engine
-    res = enhance_artisan_bio(clean_notes, input_language)
-    return {
-        "detected_language": res["detected_language"],
-        "detected_language_code": res["detected_language_code"],
-        "original_text": res["original_bio"],
-        "translated_text": res["translated_bio"],
-        "enhanced_text": res["enhanced_bio"],
-        "provider": res["provider"],
-        "is_ai_generated": res["is_ai_generated"]
+    fallback = {
+        "detected_language": input_language or "auto",
+        "detected_language_code": input_language or "auto",
+        "original_text": clean_notes,
+        "translated_text": clean_notes,
+        "enhanced_text": clean_notes,
+        "provider": "fallback",
+        "is_ai_generated": False
     }
+    cache_key = ai_cache.create_key("enhance_craft_notes_v2", {
+        "notes": clean_notes, "language": input_language
+    })
+    cached = ai_cache.get(cache_key)
+    if cached:
+        return cached
 
+    def _call_gemini() -> Dict[str, Any]:
+        client = get_client()
+        prompt = f"""You are a careful multilingual editor for an Indian artisan marketplace.
+The artisan's notes are: {clean_notes}
+Input language hint: {input_language or "auto-detect"}.
 
+Return JSON only with:
+- detected_language: readable language name
+- detected_language_code: en, kn, hi, or other ISO language code
+- translated_text: faithful English translation of the exact notes
+- enhanced_text: concise, clear, attractive English product copy based ONLY on those notes.
 
+Rules: preserve the artisan's meaning; do not invent materials, origin, heritage, years of experience, sustainability, certifications, or techniques. If a fact is unclear, omit it. Do not add generic claims.
+"""
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json", temperature=0.2
+            ) if types else None
+        )
+        raw = (response.text or "").strip()
+        if not raw:
+            raise RuntimeError("Gemini returned an empty craft-notes response.")
+        data = json.loads(raw)
+        translated = str(data.get("translated_text") or "").strip()
+        enhanced = str(data.get("enhanced_text") or "").strip()
+        if not translated or not enhanced:
+            raise RuntimeError("Gemini returned incomplete craft-notes fields.")
+        return {
+            "detected_language": str(data.get("detected_language") or "Detected language"),
+            "detected_language_code": str(data.get("detected_language_code") or input_language or "auto"),
+            "original_text": clean_notes,
+            "translated_text": translated,
+            "enhanced_text": enhanced,
+            "provider": "gemini",
+            "is_ai_generated": True
+        }
 
-
+    try:
+        result = _executor.submit(_call_gemini).result(timeout=settings.AI_TIMEOUT_SECONDS)
+        ai_cache.set(cache_key, result)
+        return result
+    except Exception as exc:
+        logger.warning(f"Craft notes translation/enhancement fallback: {exc}")
+        ai_cache.set(cache_key, fallback)
+        return fallback
 
 def stage_a_preflight(
     title: str = "",
