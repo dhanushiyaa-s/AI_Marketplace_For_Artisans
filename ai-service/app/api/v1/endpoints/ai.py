@@ -102,6 +102,8 @@ class QualityCheckResponse(BaseModel):
     tip: str
     category_guess: str
     suggested_title: Optional[str] = ""
+    suggested_materials: List[str] = Field(default_factory=list)
+    suggested_technique: str = ""
     title_match: bool = True
     title_match_note: str = ""
 
