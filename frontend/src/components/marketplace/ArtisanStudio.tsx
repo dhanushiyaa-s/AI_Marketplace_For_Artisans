@@ -275,6 +275,8 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
     categoryGuess?: string;
     suggestedTitle?: string;
     tip?: string;
+    suggestedMaterials?: string[];
+    suggestedTechnique?: string;
     status: 'idle' | 'analyzing' | 'ready' | 'approved' | 'rejected' | 'error';
     error?: string;
   }>({ status: 'idle' });
@@ -291,6 +293,8 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
             categoryGuess: res.category_guess,
             suggestedTitle: res.suggested_title || `Authentic Handcrafted ${res.category_guess.replace('-', ' ')}`,
             tip: res.tip || '',
+            suggestedMaterials: Array.isArray(res.suggested_materials) ? res.suggested_materials : [],
+            suggestedTechnique: res.suggested_technique || '',
             status: 'ready',
           });
         } else {
@@ -335,6 +339,15 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
         normalizedGuess.includes(item.name.toLowerCase())
       );
       if (matched) setCategoryId(matched.id);
+    }
+    if (visionSuggestion.suggestedMaterials?.length) {
+      const confirmedMaterials = visionSuggestion.suggestedMaterials
+        .map((material) => material.trim())
+        .filter((material) => material && !materials.some((existing) => existing.toLowerCase() === material.toLowerCase()));
+      if (confirmedMaterials.length) setMaterials((current) => [...current, ...confirmedMaterials]);
+    }
+    if (visionSuggestion.suggestedTechnique?.trim() && !technique.trim()) {
+      setTechnique(visionSuggestion.suggestedTechnique.trim());
     }
     if (visionSuggestion.suggestedTitle && !title) {
       setTitle(visionSuggestion.suggestedTitle);
@@ -902,6 +915,34 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
                   {visionSuggestion.tip && (
                     <p className="text-[11px] text-amber-900/90 italic bg-white/70 p-2 rounded border border-amber-200/60">
                       💡 {visionSuggestion.tip}
+                    </p>
+                  )}
+
+                  {(visionSuggestion.suggestedMaterials?.length || visionSuggestion.suggestedTechnique) ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      {visionSuggestion.suggestedMaterials && visionSuggestion.suggestedMaterials.length > 0 && (
+                        <div className="bg-white/80 border border-amber-200 rounded p-3">
+                          <span className="block text-[11px] font-semibold text-amber-900 mb-1">Possible visible materials</span>
+                          <div className="flex flex-wrap gap-1">
+                            {visionSuggestion.suggestedMaterials.map((material) => (
+                              <span key={material} className="px-2 py-1 rounded-full bg-amber-100 text-amber-950">{material}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {visionSuggestion.suggestedTechnique && (
+                        <div className="bg-white/80 border border-amber-200 rounded p-3">
+                          <span className="block text-[11px] font-semibold text-amber-900 mb-1">Possible visible technique</span>
+                          <span className="text-craft-text">{visionSuggestion.suggestedTechnique}</span>
+                        </div>
+                      )}
+                      <p className="sm:col-span-2 text-[10px] text-amber-900/80 italic">
+                        These are image-based suggestions, not verified facts. Review and edit the materials and technique after approval.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-amber-900/80 italic">
+                      Gemini could not confidently identify materials or technique from this photo. Please enter them yourself.
                     </p>
                   )}
 
