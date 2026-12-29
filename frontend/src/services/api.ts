@@ -828,15 +828,44 @@ export const api = {
   },
 
   async enhanceCraftNotes(payload: { notes: string; input_language?: string }) {
-    const res = await fetch(`${AI_BASE}/ai/enhance-craft-notes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.text();
-    if (!res.ok) throw new Error(`Craft notes enhancement failed (${res.status}): ${body.slice(0, 240)}`);
-    if (!body.trim()) throw new Error('AI translation service returned an empty response. Your notes are safe; please retry.');
-    try { return JSON.parse(body); } catch { throw new Error('AI translation service returned an incomplete response. Your notes are safe; please retry.'); }
+    // The AI app mounts its router under both /api/v1 and /api/v1/ai.
+    // Try both registered route shapes because older Render deployments may
+    // still expose the alternate prefix while a deploy is rolling out.
+    const base = AI_BASE.replace(/\\/+$/, '');
+    const candidates = [
+      `${base}/ai/enhance-craft-notes`,
+      `${base}/ai/ai/enhance-craft-notes`,
+      `${base}/enhance-craft-notes`,
+    ];
+    let lastError = 'AI service did not return a response.';
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await res.text();
+        if (!res.ok) {
+          lastError = `Craft notes enhancement failed (${res.status}): ${body.slice(0, 180)}`;
+          continue;
+        }
+        if (!body.trim()) {
+          lastError = `AI endpoint returned an empty response (${res.status}) at ${url}`;
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(body);
+          if (parsed?.translated_text || parsed?.enhanced_text) return parsed;
+          lastError = 'AI endpoint returned JSON without translated or enhanced text.';
+        } catch {
+          lastError = 'AI endpoint returned an invalid JSON response.';
+        }
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'Network error calling AI service.';
+      }
+    }
+    throw new Error(lastError + ' Your notes are preserved; please retry.');
   },
 
   // Admin Endpoints
