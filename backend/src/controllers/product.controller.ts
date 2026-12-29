@@ -118,6 +118,20 @@ export const createProduct = async (req: Request, res: Response, next: NextFunct
       }
     }
 
+    // Run product trust & safety moderation before creating the listing.
+    const modResult = await ModerationService.evaluateProduct({
+      title: req.body.title,
+      description: req.body.description || '',
+      categoryName: category.name,
+      materials: Array.isArray(req.body.materials) ? req.body.materials : [],
+      originState: req.body.originState || '',
+      imageUrl: initialImageUrl || undefined,
+      imageBase64: typeof req.body.imageBase64 === 'string'
+        ? (req.body.imageBase64.includes('base64,') ? req.body.imageBase64.split('base64,')[1] : req.body.imageBase64)
+        : undefined,
+      artisanId: artisanProfile.id,
+    });
+
     const product = await prisma.product.create({
       data: {
         artisanId: artisanProfile.id,
