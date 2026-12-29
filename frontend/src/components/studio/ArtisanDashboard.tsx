@@ -582,9 +582,21 @@ export const ArtisanDashboard: React.FC<ArtisanDashboardProps> = ({
               {selectedProduct.category?.name || 'Craft'} • ₹{Number(selectedProduct.price).toLocaleString('en-IN')}
             </span>
           }
-          maxWidth="2xl"
+          maxWidth="3xl"
         >
           <div className="space-y-4">
+            {selectedProduct.images?.[0]?.imageUrl && (
+              <div className="w-full rounded-craft border border-craft-border bg-craft-subtle p-2 flex justify-center">
+                <img
+                  src={selectedProduct.images[0].imageUrl}
+                  alt={selectedProduct.title}
+                  className="max-h-64 w-auto max-w-full object-contain rounded"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            )}
             {/* Feedback Notifications */}
             {appealSuccess && (
               <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-craft text-xs flex items-center gap-2">
