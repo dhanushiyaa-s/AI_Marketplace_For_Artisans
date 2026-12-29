@@ -20,6 +20,7 @@ export interface ProductCardProps {
   onToggleWishlist?: (id: string) => void;
   onAddToCart?: (id: string) => void;
   onViewDetails?: (id: string) => void;
+  onImageError?: (id: string) => void;
   labels?: {
     by?: string;
     price?: string;
@@ -47,6 +48,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleWishlist,
   onAddToCart,
   onViewDetails,
+  onImageError,
   labels = {
     by: 'By',
     price: 'Price',
@@ -84,7 +86,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           src={imageUrl}
           alt={title}
           loading="lazy"
-          onError={() => setImageFailed(true)}
+          onError={() => { setImageFailed(true); onImageError?.(id); }}
           className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
         />
 
