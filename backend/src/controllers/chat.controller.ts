@@ -23,6 +23,28 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
       return;
     }
 
+    const normalizedMessage = message.trim().toLowerCase();
+    const greetingPattern = /^(hi|hello|hey|namaste|ನಮಸ್ಕಾರ|ಹಾಯ್|नमस्ते|नमस्कार|हाय|good morning|good afternoon|good evening)[!.?\s]*$/i;
+    if (greetingPattern.test(normalizedMessage)) {
+      const greetings: Record<string, string> = {
+        en: "Namaste! Welcome to KalaKrit. I'm Sahayak, your craft discovery assistant. I can help you explore Indian handicrafts, learn about craft traditions, find gifts, or discover products by type and budget. What are you looking for today?",
+        kn: "ನಮಸ್ಕಾರ! ಕಲಾಕೃತ್‌ಗೆ ಸ್ವಾಗತ. ನಾನು ಸಹಾಯಕ್. ಭಾರತೀಯ ಕರಕುಶಲಗಳ ಬಗ್ಗೆ ತಿಳಿಯಲು, ಉಡುಗೊರೆಗಳನ್ನು ಹುಡುಕಲು ಅಥವಾ ಉತ್ಪನ್ನಗಳನ್ನು ಅನ್ವೇಷಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ಇಂದು ನಿಮಗೆ ಏನು ಬೇಕು?",
+        hi: "नमस्ते! कलाकृत में आपका स्वागत है। मैं सहायाक हूँ। मैं भारतीय हस्तशिल्प समझने, उपहार खोजने और बजट के अनुसार उत्पाद ढूँढने में मदद कर सकता हूँ। आज आप क्या ढूँढ रहे हैं?",
+      };
+      res.status(200).json({
+        reply: greetings[language],
+        product_ids: [],
+        quick_replies: language === 'kn'
+          ? ['ಆಟಿಕೆಗಳನ್ನು ತೋರಿಸಿ', 'ಉಡುಗೊರೆ ಹುಡುಕಿ', 'ಕರಕುಶಲಗಳ ಬಗ್ಗೆ ತಿಳಿಸಿ']
+          : language === 'hi'
+          ? ['खिलौने दिखाएं', 'उपहार खोजें', 'शिल्प के बारे में बताएं']
+          : ['Show me toys', 'Find a gift', 'Explore Indian crafts'],
+      });
+      return;
+    }
+
+    const shoppingIntentPattern = /\b(show|find|search|recommend|looking for|buy|shop|product|products|toy|toys|doll|gift|gifts|under|below|budget|price|available|available products)\b|ಆಟಿಕೆ|ಉಡುಗೊರೆ|ತೋರಿಸಿ|खिलौने|उपहार|दिखाएं/i;
+    const hasShoppingIntent = shoppingIntentPattern.test(message);
     const timeout = AbortSignal.timeout(30000);
     const expectedDim = config.embeddingDimensions || 768;
     const expectedTaskType = 'RETRIEVAL_DOCUMENT';
@@ -95,7 +117,7 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
           return detectedIntent.matches.some((term) => searchable.includes(term));
         })
       : scoredProducts;
-    const recommendationPool = intentFiltered.length > 0 ? intentFiltered : (detectedIntent ? [] : scoredProducts);
+    const recommendationPool = !hasShoppingIntent ? [] : (intentFiltered.length > 0 ? intentFiltered : (detectedIntent ? [] : scoredProducts));
 
     // Rank by cosine similarity inside the intent-filtered pool.
     const topProducts = recommendationPool
@@ -157,7 +179,7 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
       reply: detectedIntent && topProducts.length === 0
         ? `I couldn't find any in-stock products that clearly match that category right now. Try another craft category or broaden your search.`
         : result.reply,
-      product_ids: recommendedIds,
+      product_ids: hasShoppingIntent ? recommendedIds : [],
       quick_replies: result.quick_replies || [],
     });
   } catch (error) {
