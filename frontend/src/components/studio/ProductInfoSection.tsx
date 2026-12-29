@@ -225,7 +225,7 @@ export const ProductInfoSection: React.FC<ProductInfoSectionProps> = ({
     try {
       const res = await api.enhanceCraftNotes({
         notes: textToEnhance,
-        input_language: currentLanguage,
+        input_language: 'auto',
       });
 
       if (res && (res.enhanced_text || res.translated_text)) {
@@ -242,10 +242,10 @@ export const ProductInfoSection: React.FC<ProductInfoSectionProps> = ({
           t.studio.unableToEnhance || 'Unable to translate or enhance this content right now.'
         );
       }
-    } catch {
-      setEnhanceNotesError(
-        t.studio.unableToEnhance || 'Unable to translate or enhance this content right now.'
-      );
+    } catch (error) {
+      console.error('Translate & Enhance failed:', error);
+      const detail = error instanceof Error ? error.message : 'Unknown AI service error';
+      setEnhanceNotesError(`${t.studio.unableToEnhance || 'Unable to translate or enhance this content right now.'} (${detail})`);
     } finally {
       setIsEnhancingNotes(false);
     }
