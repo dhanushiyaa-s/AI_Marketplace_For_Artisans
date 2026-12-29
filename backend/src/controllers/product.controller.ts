@@ -31,6 +31,7 @@ export const proxyProductVisionCheck = async (req: Request, res: Response, next:
       return;
     }
     const aiServiceUrl = config.aiServiceUrl.replace(/\/$/, '');
+    const response = await fetch(`${aiServiceUrl}/api/v1/ai/quality-check`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
