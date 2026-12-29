@@ -332,6 +332,8 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "tip": tips.get(language, tips["en"]),
             "category_guess": "",
             "suggested_title": title or "",
+            "suggested_materials": [],
+            "suggested_technique": "",
             "title_match": True,
             "title_match_note": ""
         }
@@ -350,9 +352,11 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "3) A friendly one-sentence tip in English for the artisan on how to retake or improve lighting. "
             "4) Your best guess of the Indian craft category (e.g. 'Pottery', 'Wooden Toys', 'Handloom Textiles', 'Bidriware', 'Folk Painting', 'Jewelry'). "
             "5) suggested_title: A concise authentic product title (3 to 6 words) based specifically on what this photo depicts (e.g. 'Handmade Blue Pottery Floral Bowl', 'Lost-Wax Brass Dhokra Figurine'). "
-            "6) title_match: Does the image depict the craft described in the title? (true/false, default true if no title). "
-            "6) title_match_note: A short, gentle note explaining what the image actually depicts if it does not match the title (empty string if it matches).\n"
-            "Output strict JSON with keys: clear (bool), issues (list of strings), tip (string), category_guess (string), suggested_title (string), title_match (bool), title_match_note (string)."
+            "6) suggested_materials: List up to 4 materials that are clearly visible or strongly supported by the image; do not guess hidden composition. Use an empty list when uncertain. "
+            "7) suggested_technique: A short possible visible technique only when visually evident (e.g. hand-painted, woven, carved); otherwise an empty string. "
+            "8) title_match: Does the image depict the craft described in the title? (true/false, default true if no title). "
+            "9) title_match_note: A short, gentle note explaining what the image actually depicts if it does not match the title (empty string if it matches).\n"
+            "Output strict JSON with keys: clear (bool), issues (list of strings), tip (string), category_guess (string), suggested_title (string), suggested_materials (list of strings), suggested_technique (string), title_match (bool), title_match_note (string)."
         )
         # Using types.Part.from_bytes if available, or clean prompt
         clean_b64 = image_base64.split(",")[-1] if "," in image_base64 else image_base64
@@ -379,6 +383,8 @@ def check_image_quality(image_base64: str, language: str = "en", title: str = ""
             "tip": str(data.get("tip", "Good lighting and focus.")),
             "category_guess": str(data.get("category_guess", "")),
             "suggested_title": str(data.get("suggested_title", "")),
+            "suggested_materials": [str(x) for x in data.get("suggested_materials", []) if isinstance(x, str)][:4],
+            "suggested_technique": str(data.get("suggested_technique", "")),
             "title_match": bool(data.get("title_match", True)),
             "title_match_note": str(data.get("title_match_note", ""))
         }
