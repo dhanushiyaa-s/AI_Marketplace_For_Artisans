@@ -357,14 +357,15 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
     // Fill the listing description immediately so the field is never left blank
     // after the artisan approves Gemini's product identification.
     if (!description.trim()) {
-      const approvedTitle = (visionSuggestion.suggestedTitle || title || '').trim();
+      const approvedTitle = (title || visionSuggestion.suggestedTitle || '').trim();
       const approvedCategory = (
         categoryMap.find((entry) =>
           entry.match.some((term) => (visionSuggestion.categoryGuess || '').toLowerCase().includes(term))
         )?.value || visionSuggestion.categoryGuess || broadCategory || 'Handicrafts'
       );
       if (approvedTitle) {
-        const materialText = materials.length ? ` Made with ${materials.join(', ')}.` : '';
+        const approvedMaterials = Array.from(new Set([...materials, ...(visionSuggestion.suggestedMaterials || [])]));
+        const materialText = approvedMaterials.length ? ` Materials suggested from the photo: ${approvedMaterials.join(', ')}.` : '';
         const safeStarter = `${approvedTitle} is a ${approvedCategory.toLowerCase()} piece. Add the artisan's process, material details and unique features here.${materialText}`;
         setDescription(safeStarter);
 
@@ -374,7 +375,7 @@ export const ArtisanStudio: React.FC<ArtisanStudioProps> = ({
             raw_notes: '',
             craft_title: approvedTitle,
             category: approvedCategory,
-            materials,
+            materials: approvedMaterials,
             origin_state: originState,
             language: currentLanguage,
           });
