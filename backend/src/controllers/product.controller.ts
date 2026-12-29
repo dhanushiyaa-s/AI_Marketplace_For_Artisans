@@ -30,7 +30,7 @@ export const proxyProductVisionCheck = async (req: Request, res: Response, next:
       res.status(400).json({ success: false, error: { message: 'A product image is required.', statusCode: 400 } });
       return;
     }
-    const response = await fetch(`${config.aiServiceUrl.replace(/\\/$/, '')}/api/v1/ai/quality-check`, {
+    const aiServiceUrl = config.aiServiceUrl.replace(/\/$/, '');
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
