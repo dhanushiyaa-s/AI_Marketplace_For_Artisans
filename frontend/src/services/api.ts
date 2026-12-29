@@ -702,13 +702,14 @@ export const api = {
   },
 
   async qualityCheck(imageBase64: string, language: 'en' | 'kn' | 'hi' = 'en', title?: string) {
-    const res = await fetch(`${AI_BASE}/ai/quality-check`, {
+    const res = await fetch(`${BACKEND_BASE}/products/vision-check`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ image_base64: imageBase64, language, title: title || '' }),
     });
     if (!res.ok) {
-      throw new Error(`Vision quality check failed with status ${res.status}`);
+      const errorBody = await res.json().catch(() => ({}));
+      throw new Error(errorBody?.error?.message || errorBody?.detail || `Vision quality check failed with status ${res.status}`);
     }
     return await res.json();
   },
