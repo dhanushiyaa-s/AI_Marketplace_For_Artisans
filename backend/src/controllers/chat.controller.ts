@@ -75,8 +75,30 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
       }
     }
 
-    // Rank by cosine similarity
-    const topProducts = scoredProducts
+    // Apply deterministic category intent constraints before semantic ranking.
+    // This prevents a broad embedding match (e.g. paintings) from leaking into an explicit toys request.
+    const normalizedQuery = message.toLowerCase();
+    const intentTerms: Array<{ terms: string[]; matches: string[] }> = [
+      { terms: ['toy', 'toys', 'doll', 'dolls', 'खिलौना', 'खिलौने', 'ಆಟಿಕೆ'], matches: ['toy', 'toys', 'doll', 'dolls', 'plaything', 'puppet'] },
+      { terms: ['painting', 'paintings', 'artwork', 'चित्रकला', 'ಚಿತ್ರಕಲೆ'], matches: ['painting', 'paintings', 'art', 'artwork', 'canvas'] },
+      { terms: ['jewellery', 'jewelry', 'necklace', 'earring', 'bracelet'], matches: ['jewellery', 'jewelry', 'necklace', 'earring', 'bracelet'] },
+      { terms: ['pottery', 'ceramic', 'clay', 'मिट्टी के बर्तन'], matches: ['pottery', 'ceramic', 'clay', 'terracotta'] },
+      { terms: ['textile', 'textiles', 'fabric', 'saree', 'weaving', 'handloom'], matches: ['textile', 'fabric', 'saree', 'weaving', 'handloom'] },
+    ];
+    const detectedIntent = intentTerms.find((intent) => intent.terms.some((term) => normalizedQuery.includes(term)));
+    const intentFiltered = detectedIntent
+      ? scoredProducts.filter(({ product }) => {
+          const searchable = [
+            product.title, product.description, product.category?.name,
+            ...(product.materials || []),
+          ].join(' ').toLowerCase();
+          return detectedIntent.matches.some((term) => searchable.includes(term));
+        })
+      : scoredProducts;
+    const recommendationPool = intentFiltered.length > 0 ? intentFiltered : (detectedIntent ? [] : scoredProducts);
+
+    // Rank by cosine similarity inside the intent-filtered pool.
+    const topProducts = recommendationPool
       .sort((a, b) => b.score - a.score)
       .slice(0, 6)
       .map(({ product }) => ({
@@ -128,11 +150,13 @@ export const chatSahayak = async (req: Request, res: Response, next: NextFunctio
       : topProducts.map((product) => product.id);
 
     console.log(
-      `[Sahayak retrieval] candidates=${scoredProducts.length}, returned=${recommendedIds.length}, modelSelected=${safeModelIds.length}`
+      `[Sahayak retrieval] candidates=${scoredProducts.length}, intentFiltered=${intentFiltered.length}, returned=${recommendedIds.length}, modelSelected=${safeModelIds.length}`
     );
 
     res.status(200).json({
-      reply: result.reply,
+      reply: detectedIntent && topProducts.length === 0
+        ? `I couldn't find any in-stock products that clearly match that category right now. Try another craft category or broaden your search.`
+        : result.reply,
       product_ids: recommendedIds,
       quick_replies: result.quick_replies || [],
     });
