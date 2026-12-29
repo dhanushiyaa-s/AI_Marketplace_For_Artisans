@@ -174,7 +174,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         (p.artisan?.user?.fullName && p.artisan.user.fullName.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (p.materials && p.materials.some((m) => m.toLowerCase().includes(searchQuery.toLowerCase())));
 
-    return matchesCategory && matchesSearch;
+    const hasUsableImageUrl = Array.isArray(p.images) &&
+      p.images.some((image) => typeof image.imageUrl === 'string' && image.imageUrl.trim().length > 0);
+
+    return matchesCategory && matchesSearch && hasUsableImageUrl;
   });
 
   return (
